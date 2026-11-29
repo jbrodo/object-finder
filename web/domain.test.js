@@ -25,3 +25,26 @@ test('sheet references are written for people', () => {
   assert.equal(sourceRef('pagina 1 · riga 3'), 'pagina 1 · riga 3');
   assert.equal(sourceRef(null), '');
 });
+
+import { seasonSummary, sortRows } from './domain.js';
+const units = [{ id: 'u1', section: 'A', label: '1' }, { id: 'u2', section: 'A', label: '2' }, { id: 'u10', section: 'A', label: '10' }];
+const rows = [
+  { id: 1, unit_id: 'u1', kind: 'cold', period_start: '2025-10-01', period_end: '2026-04-30', amount: '12.1' },
+  { id: 2, unit_id: 'u1', kind: 'hot', period_start: '2025-10-01', period_end: '2026-04-30', amount: '3.2' },
+  { id: 3, unit_id: 'u2', kind: 'cold', period_start: '2025-10-01', period_end: '2026-04-30', amount: '0.2' },
+  { id: 4, unit_id: 'u10', kind: 'cold', period_start: '2024-10-01', period_end: '2025-04-30', amount: '40' },
+];
+
+test('the season summary totals the latest period and names apartments without a value', () => {
+  const summary = seasonSummary(rows, units);
+  assert.deepEqual([summary.start, summary.end, summary.cold, summary.hot], ['2025-10-01', '2026-04-30', 12.3, 3.2]);
+  assert.deepEqual([summary.covered, summary.units, summary.missing], [2, 3, ['A · 10']]);
+  assert.equal(seasonSummary([], units), null);
+});
+
+test('the table sorts by apartment in natural order, by period or by amount', () => {
+  assert.deepEqual(sortRows(rows, units, { key: 'unit', dir: 'asc' }).map(r => r.id), [1, 2, 3, 4]);
+  assert.deepEqual(sortRows(rows, units, { key: 'unit', dir: 'desc' }).map(r => r.unit_id)[0], 'u10');
+  assert.deepEqual(sortRows(rows, units, { key: 'amount', dir: 'desc' }).map(r => r.id), [4, 1, 2, 3]);
+  assert.equal(sortRows(rows, units).at(-1).id, 4, 'default: most recent period first');
+});

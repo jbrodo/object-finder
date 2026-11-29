@@ -1,4 +1,4 @@
-import { canViewWater, formatAmount, formatDate, isPublicKey, sourceRef } from './domain.js';
+import { canViewWater, formatAmount, formatDate, isPublicKey, seasonSummary, sortRows, sourceRef } from './domain.js';
 import { createReview } from './review.js';
 import { canReview, draftCount } from './review-domain.js';
 import { createPermissions } from './permissions.js';
@@ -10,7 +10,7 @@ import { createObjects } from './objects.js';
 const $ = id => document.getElementById(id);
 const WATER = 'Consumi d’acqua';
 const sections = new Map(); // project id → section chosen in this session
-const state = { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
+const state = { sort: { key: 'period', dir: 'desc' }, token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
 const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value,
   userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
     $('review-panel').hidden = true; $('dashboard-main').hidden = false; $('product-label').textContent = WATER; run(loadConsumption);
@@ -49,6 +49,7 @@ function populate(select, entries, emptyLabel) {
 function setFiltersReady(ready) { for (const id of ['kind', 'unit', 'period']) $(id).disabled = !ready; }
 function clearConsumption() {
   state.rows = []; state.units = []; state.sourceRows = []; state.imports = []; state.blockUnits = null;
+  $('season-summary').replaceChildren(); $('season-summary').hidden = true;
   $('site-view').replaceChildren(); $('site-view').hidden = true;
   $('water-chart').replaceChildren(); $('water-chart').hidden = true;
   $('kind').value = 'all'; populate($('unit'), [], 'Tutti'); populate($('period'), [], 'Tutti'); setFiltersReady(false);
@@ -217,8 +218,28 @@ async function loadConsumption() {
   if (canImport) allRows('water_imports', { ...filters, confirmed_at: 'is.null', select: 'id,created_by' }).then(pending => {
     if (generation !== state.generation || !pending.length) return;
     $('open-review').textContent = `Importa e rivedi · ${draftCount(pending, state.user.id)}`;
+    const drafts = state.summaryDrafts;
+    if (drafts) { drafts.textContent = `Da rivedere: ${draftCount(pending, state.user.id)}.`; drafts.hidden = false; }
   }).catch(() => {});
-  populateFilters(); setFiltersReady(rows.length > 0); renderSite(); renderRows();
+  populateFilters(); setFiltersReady(rows.length > 0); renderSummary(); renderSite(); renderRows();
+}
+// What an administrator or a resident wants first: the latest period, its totals, and what is missing.
+function renderSummary() {
+  const box = $('season-summary'); const summary = seasonSummary(state.rows, state.units);
+  const el = (tag, text, className) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (className) n.className = className; return n; };
+  box.replaceChildren(); box.hidden = !summary; state.summaryDrafts = null; if (!summary) return;
+  const title = el('h2', `Ultimo periodo · ${formatDate(summary.start)} – ${formatDate(summary.end)}`); title.id = 'season-title';
+  const facts = el('dl', null, 'season-facts');
+  const fact = (label, value) => { const item = el('div'); item.append(el('dt', label), el('dd', value)); facts.append(item); };
+  if (summary.hasCold) fact('Acqua fredda', `${formatAmount(summary.cold)} m³`);
+  if (summary.hasHot) fact('Acqua calda', `${formatAmount(summary.hot)} m³`);
+  fact('Appartamenti con dati', `${summary.covered} di ${summary.units}`);
+  box.append(title, facts);
+  if (summary.missing.length) {
+    const shown = summary.missing.slice(0, 6);
+    box.append(el('p', `Senza dati in questo periodo: ${shown.join(', ')}${summary.missing.length > shown.length ? ` e altri ${summary.missing.length - shown.length}` : ''}.`, 'season-missing'));
+  }
+  const drafts = el('p', '', 'season-drafts'); drafts.hidden = true; state.summaryDrafts = drafts; box.append(drafts);
 }
 // The complex drawn above the table: choosing a building shows only its apartments' consumption.
 function renderSite() {
@@ -274,10 +295,21 @@ function renderRows() {
   // Below 750px the rows become cards (style.css), so the amount is never pushed off-screen.
   const table = document.createElement('table'); table.className = 'consumption-table';
   const head = document.createElement('thead'); const heading = document.createElement('tr');
-  for (const label of ['Appartamento', 'Acqua', 'Periodo', 'Consumo (m³)', 'Origine']) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; heading.append(th); }
+  // Apartment, period and amount sort the table; the active column says its direction.
+  for (const [label, key] of [['Appartamento', 'unit'], ['Acqua'], ['Periodo', 'period'], ['Consumo (m³)', 'amount'], ['Origine']]) {
+    const th = document.createElement('th'); th.scope = 'col';
+    if (!key) th.textContent = label;
+    else {
+      const active = state.sort.key === key; if (active) th.setAttribute('aria-sort', state.sort.dir === 'asc' ? 'ascending' : 'descending');
+      const button = document.createElement('button'); button.type = 'button'; button.className = `sort-button${active ? ` active ${state.sort.dir}` : ''}`; button.textContent = label;
+      button.addEventListener('click', () => { state.sort = { key, dir: active && state.sort.dir === 'desc' ? 'asc' : active ? 'desc' : key === 'unit' ? 'asc' : 'desc' }; renderRows(); });
+      th.append(button);
+    }
+    heading.append(th);
+  }
   head.append(heading); table.append(head);
   const body = document.createElement('tbody');
-  for (const row of rows) {
+  for (const row of sortRows(rows, state.units, state.sort)) {
     const tr = document.createElement('tr'); const unit = unitMap.get(row.unit_id);
     const unitLabel = unit ? [unit.section, unit.label].filter(Boolean).join(' · ') : 'Unità non disponibile';
     const period = `${formatDate(row.period_start)} – ${formatDate(row.period_end)}`;
@@ -303,7 +335,7 @@ function renderRows() {
 function renderChart(rows) {
   const chart = $('water-chart'); chart.replaceChildren(); chart.hidden = true;
   if (!rows.length) return;
-  if ($('unit').value === 'all') { const hint = document.createElement('p'); hint.textContent = 'Seleziona un appartamento per vedere l’andamento dei consumi.'; chart.append(hint); chart.hidden = false; return; }
+  if ($('unit').value === 'all') return; // the trend is per apartment; the summary covers the building
   const data = rows.slice().sort((a, b) => a.period_start.localeCompare(b.period_start)).slice(-50);
   const max = Math.max(...data.map(r => Number(r.amount) || 0));
   const title = document.createElement('h3'); title.textContent = 'Andamento per periodo'; chart.append(title);

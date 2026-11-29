@@ -533,3 +533,19 @@ h1, h2, h3 { text-wrap: balance; }
 .member-add > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: #1f5f8b; }
 .member-add[open] > summary { margin-bottom: 8px; }
 .permission-section.members > h2 { font-size: 1.35rem; }
+
+/* Latest period first: a heading, three plain facts, what is missing. Not a metric dashboard. */
+.season-summary { margin: 8px 0 16px; }
+.season-summary h2 { margin: 0 0 10px; font-size: 1.25rem; }
+.season-facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
+.season-facts div { display: grid; gap: 2px; }
+.season-facts dt { font-size: .8125rem; color: #526571; }
+.season-facts dd { margin: 0; font-size: 1.125rem; font-weight: 600; color: #172b3a; font-variant-numeric: tabular-nums; }
+.season-missing, .season-drafts { margin: 10px 0 0; font-size: .9375rem; color: #6b4500; }
+.season-drafts { color: #293f4d; }
+/* Sortable column headings: the whole heading is the button, the arrow says the direction. */
+.sort-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.sort-button::after { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; opacity: .25; transform: rotate(45deg) translateY(-2px); }
+.sort-button.active::after { opacity: 1; }
+.sort-button.active.asc::after { transform: rotate(-135deg) translate(-2px, 0); }
+.sort-button:hover { color: #1f5f8b; }

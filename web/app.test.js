@@ -21,7 +21,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
   try {
     for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'members.js', 'inventory-analytics.js', 'buildings.js', 'map.js', 'objects.js', 'site-model.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
     await writeFile(join(dir, 'config.js'), "export const supabaseUrl='https://test.supabase.co'; export const supabaseAnonKey='public-key';");
-    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home', 'inventory-filters', 'product-label', 'sections', 'tab-objects', 'tab-water', 'tab-inventory', 'objects-home', 'objects-filters', 'more-filters', 'project-settings', 'site-view'];
+    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home', 'inventory-filters', 'product-label', 'sections', 'tab-objects', 'tab-water', 'tab-inventory', 'objects-home', 'objects-filters', 'more-filters', 'project-settings', 'site-view', 'season-summary'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements.kind.value = 'all'; elements.email.value = 'test@example.com'; elements.password.value = 'password';
     globalThis.document = { getElementById: id => elements[id], createElement: () => new Element() };
@@ -72,6 +72,8 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     assert.ok(findText(elements.results).includes('A1'));
     assert.ok(findText(elements.results).includes('prospetto.xlsx'));
     assert.equal(elements['open-review'].textContent, 'Importa e rivedi · 1 di altri');
+    assert.ok(findText(elements['season-summary']).some(t => t.startsWith('Ultimo periodo')), 'the page opens on the latest period');
+    assert.ok(findText(elements['season-summary']).includes('Da rivedere: 1 di altri.'));
     assert.ok(findText(elements.results).includes('Foglio «Foglio 1» · cella E2'));
     elements.unit.value = 'unit'; elements.unit.events.change();
     assert.ok(findText(elements['water-chart']).includes('12,5 m³'));
