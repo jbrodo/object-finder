@@ -239,10 +239,12 @@ function renderRows() {
     const source = document.createElement('td'); source.className = 'source-cell c-source';
     const sourceRow = sourceMap.get(row.import_row_id); const sourceImport = sourceRow && imports.get(sourceRow.import_id);
     const title = document.createElement('span');
-    title.textContent = !row.import_row_id ? 'Non registrata' : sourceImport ? sourceImport.source_name : 'Non disponibile';
+    title.textContent = !row.import_row_id ? 'Inserito senza documento' : sourceImport ? sourceImport.source_name : 'Documento non visibile';
     source.append(title);
     if (sourceImport && sourceRow) { const detail = document.createElement('small'); detail.textContent = sourceRef(sourceRow.source_row); source.append(detail); }
-    if (row.updated_at) { const updated = document.createElement('small'); updated.textContent = `Aggiornato il ${formatDate(row.updated_at.slice(0, 10))}`; source.append(updated); }
+    // The update date matters only when it differs from the day the import was confirmed.
+    const updatedDay = row.updated_at?.slice(0, 10);
+    if (updatedDay && updatedDay !== sourceImport?.confirmed_at?.slice(0, 10)) { const updated = document.createElement('small'); updated.textContent = `Aggiornato il ${formatDate(updatedDay)}`; source.append(updated); }
     tr.append(source);
     body.append(tr);
   }

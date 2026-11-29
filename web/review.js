@@ -33,6 +33,14 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   function createField(labelText, input) {
     const label = el('label', labelText); label.append(input); return label;
   }
+  // File picker in the page's language and style; the native input stays focusable underneath.
+  function fileField(labelText, file) {
+    const label = el('label', null, 'file-field'); file.className = 'file-input';
+    const name = el('span', 'Nessun file scelto', 'file-name');
+    label.append(el('span', labelText, 'file-label'), file, el('span', 'Scegli un file', 'button outlined file-button'), name);
+    file.addEventListener('change', () => { name.textContent = file.files?.[0]?.name ?? 'Nessun file scelto'; });
+    return label;
+  }
   function input(type, value) {
     const field = el('input'); field.type = type; field.value = value ?? ''; field.required = true; return field;
   }
@@ -195,12 +203,12 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       section.append(el('p', 'Il file originale può contenere metadati, inclusa la posizione delle foto.', 'review-info'));
       const form = el('form', null, 'document-upload'); const file = el('input'); file.type = 'file'; file.required = true;
       file.accept = 'image/jpeg,image/png,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      form.append(createField('Allega JPEG, PNG, PDF o XLSX (massimo 6 MB)', file));
+      form.append(fileField('Allega JPEG, PNG, PDF o XLSX (massimo 6 MB)', file));
       const button = el('button', 'Carica documento', 'button outlined'); button.type = 'submit'; form.append(button);
       form.addEventListener('submit', async event => {
         event.preventDefault(); if (busy || !file.files?.[0]) return;
         busy = true; button.disabled = true; root._syncConfirm(); status('Caricamento del documento…');
-        try { const doc = await uploadDocument(file.files[0], contextSnapshot, draft.id); documents.push(doc); renderList(); file.value = ''; status('Documento caricato.'); }
+        try { const doc = await uploadDocument(file.files[0], contextSnapshot, draft.id); documents.push(doc); renderList(); file.value = ''; file.dispatchEvent?.(new Event('change')); status('Documento caricato.'); }
         catch (error) { status(error.message || 'Caricamento non riuscito. Riprova.', true); }
         finally { busy = false; button.disabled = false; root._syncConfirm(); }
       });
@@ -211,10 +219,11 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   function renderImport() {
     const details = el('details', null, 'xlsx-import'); details.append(el('summary', 'Importa da Excel'));
     details.append(el('p', 'Il file viene letto in questa pagina e diventa una bozza da rivedere: nessun consumo viene registrato finché non confermi. Nella bozza assegnerai appartamenti e date.', 'review-info'));
+    details.append(el('p', 'Ogni foglio deve avere la colonna APPARTAMENTO e almeno una tra AFS STAGIONE, ACS STAGIONE, AFS LETTURA e ACS LETTURA (MC); la colonna ANNO, se c’è, indica il periodo.', 'review-info'));
     const form = el('form', null, 'xlsx-import-form');
     const file = el('input'); file.type = 'file'; file.required = true; file.accept = `.xlsx,${XLSX_MIME}`;
     const preview = el('div', null, 'xlsx-preview'); preview.setAttribute('aria-live', 'polite');
-    form.append(createField('File Excel (.xlsx, massimo 6 MB)', file), preview); details.append(form);
+    form.append(fileField('File Excel (.xlsx, massimo 6 MB)', file), preview); details.append(form);
     let parsed = null; let reading = 0; let submitDraft = null;
     file.addEventListener('change', async () => {
       const current = ++reading; const chosen = file.files?.[0]; parsed = null; submitDraft = null; preview.replaceChildren();
