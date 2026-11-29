@@ -577,3 +577,17 @@ h1, h2, h3 { text-wrap: balance; }
 .chip-clear:hover { background: rgb(0 29 50 / .1); }
 @media (max-width: 900px) { .water-overview.with-model { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 750px) { .season-facts dd { font-size: 1.4rem; } .season-summary { padding: 16px; } }
+
+/* One filled action per view: closed, "Importa da Excel" is the drafts page's main button. */
+.xlsx-import:not([open]) { padding: 0; border: 0; background: none; }
+.xlsx-import:not([open]) > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 20px; border-radius: 999px; background: #1f5f8b; color: #fff; }
+.xlsx-import:not([open]) > summary:hover { background: #164b70; }
+.xlsx-import:not([open]) > summary::before { border-color: #fff; }
+/* Model editor: save first, then the lighter actions, the destructive one apart. */
+.model-actions .button.outlined { order: -1; }
+.model-actions .button.danger { margin-left: auto; }
+/* A project with objects only has no tabs: the settings menu joins the heading instead of floating alone. */
+.section-bar:has(> #sections[hidden]) { border-bottom: 0; }
+@media (min-width: 751px) {
+  .section-bar:has(> #sections[hidden]) { margin-top: -84px; margin-bottom: 36px; min-height: 44px; }
+}

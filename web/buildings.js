@@ -172,7 +172,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
         const lat = field('Latitudine', 'number', building?.latitude); lat.step = 'any'; lat.min = '-90'; lat.max = '90';
         const lon = field('Longitudine', 'number', building?.longitude); lon.step = 'any'; lon.min = '-180'; lon.max = '180';
         const position = positionField(building, address, lat, lon); form.append(position.element);
-        const submit = make('button', building ? 'Salva edificio' : 'Crea edificio'); submit.type = 'submit'; submit.className = 'button outlined'; form.append(submit);
+        const submit = make('button', building ? 'Salva edificio' : 'Crea edificio'); submit.type = 'submit'; submit.className = 'button primary'; form.append(submit);
         form.addEventListener('submit', async event => {
           event.preventDefault(); if (busy) return;
           if (!name.value.trim() || (!!lat.value !== !!lon.value)) { status.textContent = 'Inserisci un nome e, se usi le coordinate, compilale entrambe.'; return; }
