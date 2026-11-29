@@ -200,7 +200,13 @@ async function loadConsumption() {
   }
   if (generation !== state.generation || !state.token) return;
   Object.assign(state, { units, rows, sourceRows, imports });
-  $('open-review').hidden = !canReview(state.grants, projectId, state.user.id, 'import');
+  const canImport = canReview(state.grants, projectId, state.user.id, 'import');
+  $('open-review').hidden = !canImport; $('open-review').textContent = 'Importa e rivedi';
+  // The importer's main action sits in the heading and says how many drafts are waiting.
+  if (canImport) allRows('water_imports', { ...filters, confirmed_at: 'is.null', select: 'id' }).then(pending => {
+    if (generation !== state.generation || !pending.length) return;
+    $('open-review').textContent = `Importa e rivedi · ${pending.length} ${pending.length === 1 ? 'bozza' : 'bozze'} da rivedere`;
+  }).catch(() => {});
   populateFilters(); setFiltersReady(rows.length > 0); renderRows();
 }
 function populateFilters() {

@@ -60,7 +60,8 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   async function open() {
     const current = ++epoch; clearUrls(); contextSnapshot = context(); draft = null; dirty.clear(); checked.clear();
     clearRoot('Importazioni da rivedere', 'Scegli una bozza dell’edificio selezionato.'); status('Caricamento delle importazioni…');
-    if (canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'import')) root.append(renderImport());
+    const importBox = canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'import') ? renderImport() : null;
+    if (importBox) root.append(importBox);
     try {
       const filter = { project_id: uuidFilter(contextSnapshot.projectId), building_id: uuidFilter(contextSnapshot.buildingId) };
       const [items, allUnits] = await Promise.all([
@@ -70,6 +71,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       if (current !== epoch) return;
       units = allUnits; status('');
       const pending = items.filter(item => !item.confirmed_at);
+      if (importBox && !pending.length) importBox.open = true; // nothing to review: the import is the next step
       if (!pending.length) { root.append(el('div', 'Nessuna importazione da rivedere per questo edificio.', 'empty')); return; }
       const list = el('ul', null, 'draft-list');
       for (const item of pending) {

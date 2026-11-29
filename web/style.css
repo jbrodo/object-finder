@@ -73,7 +73,6 @@ td small { display: block; color: #526571; margin-top: 3px; }
 @media (max-width: 750px) { .filters { grid-template-columns: 1fr; } }
 .button.outlined { color: #1f5f8b; border: 1px solid #8ba2b0; background: #fff; }
 .button.outlined:hover { background: #edf3f6; }
-.review-entry { margin-top: 24px; }
 #review-panel { max-width: 1050px; padding-top: 40px; }
 #review-panel h1 { margin: 16px 0 8px; font-size: 2rem; line-height: 1.2; overflow-wrap: anywhere; }
 .review-lead, .review-info, .draft-meta, .source-values { color: #526571; }
