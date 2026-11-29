@@ -101,6 +101,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   function renderDraft() {
     const editable = draft.created_by === contextSnapshot.userId;
+    root._syncBulk = null;
     const mayConfirm = editable && canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'edit');
     if (!editable) root.append(el('p', 'Solo chi ha creato questa bozza può modificarla o confermarla.', 'review-info'));
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
@@ -110,11 +111,17 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const list = el('div', null, 'review-rows');
     if (!rows.length) list.append(el('p', 'Questa bozza non contiene righe. Non può essere confermata.', 'empty'));
     const rowForms = new Map();
+    // After a row is checked with Enter, the next row to check gets the focus.
+    const goNext = () => {
+      const { next: id } = reviewProgress(rows, { checked, dirty }); const form = id && rowForms.get(id); if (!form) return false;
+      form.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); form.querySelector?.('select, input')?.focus({ preventScroll: true }); return true;
+    };
     for (const row of rows) {
-      const form = renderRow(row, editable); rowForms.set(row.id, form); list.append(form);
+      const form = renderRow(row, editable, goNext); rowForms.set(row.id, form); list.append(form);
       // The source excerpt follows the row being worked on.
       form.addEventListener('focusin', () => showSource(row));
     }
+    if (editable && rows.length) list.prepend(renderBulk(rowForms));
     layout.append(list);
     const progress = el('span', '', 'step-summary'); let reviewStep = null;
     if (editable && rows.length) {
@@ -138,11 +145,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     // of what will be published before anything is sent.
     const footer = el('div', null, 'review-footer');
     const state = el('p', '', 'review-progress'); state.setAttribute('aria-live', 'polite');
-    const next = makeButton('Prossima riga', () => {
-      const { next: id } = reviewProgress(rows, { checked, dirty }); const form = id && rowForms.get(id); if (!form) return;
-      if (reviewStep) reviewStep.open = true;
-      form.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); form.querySelector?.('input[type="checkbox"]')?.focus({ preventScroll: true });
-    }, 'button text');
+    const next = makeButton('Prossima riga', () => { if (reviewStep) reviewStep.open = true; goNext(); }, 'button text');
     const actions = el('div', null, 'review-footer-actions');
     const summary = el('div', null, 'publish-summary'); summary.hidden = true;
     const confirmButton = makeButton('Conferma importazione', () => {
@@ -179,6 +182,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       progress.textContent = `${checked.size} di ${rows.length} ${rows.length === 1 ? 'riga controllata' : 'righe controllate'}`;
       state.textContent = !rows.length ? 'Questa bozza non contiene righe.' : info.complete ? 'Tutte le righe sono controllate.' : info.text;
       next.hidden = !info.next || info.complete;
+      root._syncBulk?.();
     }
     root._syncConfirm = syncConfirm; syncConfirm();
     showSource(rows.find(row => row.id === reviewProgress(rows, { checked, dirty }).next) ?? rows[0]);
@@ -509,9 +513,43 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     });
     details.append(form); return details;
   }
-  function renderRow(row, editable) {
+  // Rows the extraction had no doubt about, already complete, can be checked together after a
+  // confirmation that names how many; rows with a warning stay one by one.
+  function bulkCandidates() {
+    return rows.filter(row => !checked.has(row.id) && !dirty.has(row.id)
+      && !(Array.isArray(row.source_warnings) && row.source_warnings.length)
+      && !reviewRow({ unit_id: row.unit_id ?? '', kind: row.kind ?? '', period_start: row.period_start ?? '', period_end: row.period_end ?? '', amount: row.amount == null ? '' : String(row.amount) }).error);
+  }
+  function renderBulk(rowForms) {
+    const bar = el('div', null, 'review-bulk');
+    const text = el('p', '', 'review-bulk-text');
+    const mark = makeButton('Segna come controllate le righe senza avvisi', () => {
+      const ready = bulkCandidates(); if (busy || !ready.length) return;
+      const n = ready.length;
+      if (!globalThis.confirm(`Segnare come controllate ${n} ${n === 1 ? 'riga senza avvisi' : 'righe senza avvisi'}? Fallo solo dopo averle confrontate con il documento originale.`)) return;
+      for (const row of ready) { checked.add(row.id); rowForms.get(row.id)?._syncVerify?.('Riga controllata insieme alle altre senza avvisi.'); }
+      root._syncConfirm();
+    }, 'button outlined');
+    // Compact view on wide screens: one line of fields per row, the notes only where flagged.
+    const compactLabel = el('label', null, 'review-compact'); const compact = el('input'); compact.type = 'checkbox';
+    let stored = null; try { stored = globalThis.localStorage?.getItem('objectfinder.review.compact'); } catch { /* storage unavailable */ }
+    compact.checked = stored === '1';
+    const applyCompact = () => { bar.parentNode?.classList?.toggle('compact', compact.checked); };
+    compact.addEventListener('change', () => { applyCompact(); try { globalThis.localStorage?.setItem('objectfinder.review.compact', compact.checked ? '1' : '0'); } catch { /* storage unavailable */ } });
+    compactLabel.append(compact, el('span', 'Vista compatta'));
+    queueMicrotask?.(applyCompact);
+    root._syncBulk = () => {
+      const n = bulkCandidates().length;
+      text.textContent = n ? `${n} ${n === 1 ? 'riga non ha avvisi ed è completa' : 'righe non hanno avvisi e sono complete'}.` : 'Nessuna riga da segnare in blocco: le righe con avvisi si controllano una per una.';
+      mark.hidden = !n;
+    };
+    bar.append(text, mark, compactLabel); return bar;
+  }
+  function renderRow(row, editable, goNext = () => false) {
     const form = el('form', null, 'review-row');
-    const head = el('div', null, 'review-row-heading'); head.append(el('h3', sourceRef(row.source_row) || 'Riga importata'));
+    const rowName = sourceRef(row.source_row) || 'Riga importata'; const headingId = `row-${row.id}`;
+    const title = el('h3', rowName); title.id = headingId; form.setAttribute('aria-labelledby', headingId);
+    const head = el('div', null, 'review-row-heading'); head.append(title);
     form.append(head);
     // Each field shows what the document says next to the value being confirmed; a field with an
     // extraction warning is highlighted and names the reason.
@@ -543,6 +581,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     // One action per row: it saves the row if it changed, then marks it as checked. Pressing it
     // again on a checked row withdraws the check. Feedback stays inside the row.
     const verify = el('button', '', 'button verify-button'); verify.type = 'submit'; verify.disabled = !editable;
+    let advance = false;
     const note = el('p', '', 'row-note'); note.setAttribute('role', 'status');
     const remove = makeButton('Escludi riga', async () => {
       if (busy || !globalThis.confirm('Escludere definitivamente questa riga dalla bozza?')) return;
@@ -562,14 +601,23 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       verify.setAttribute('aria-pressed', String(done));
       verify.textContent = done ? 'Controllata' : dirty.has(row.id) ? 'Salva e segna come controllata' : 'Segna come controllata';
       verify.className = done ? 'button primary verify-button done' : 'button outlined verify-button';
+      // The button's name says which row it acts on, for people who move between buttons.
+      verify.setAttribute('aria-label', `${verify.textContent}: ${rowName}`); remove.setAttribute('aria-label', `Escludi riga: ${rowName}`);
     }
+    form._syncVerify = message => { note.textContent = message ?? ''; syncVerify(); };
     controls.append(verify, note, remove); form.append(controls); syncVerify();
+    // Enter in a field checks the row (saving it if changed) and moves to the next one.
+    form.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !['INPUT', 'SELECT'].includes(event.target?.tagName)) return;
+      event.preventDefault(); if (!editable || busy || checked.has(row.id)) { if (checked.has(row.id)) goNext(); return; }
+      advance = true; form.requestSubmit?.(verify);
+    });
     for (const [, field] of entries) field.addEventListener('input', () => { dirty.add(row.id); checked.delete(row.id); note.textContent = ''; syncVerify(); root._syncConfirm(); });
     form.addEventListener('submit', async event => {
       event.preventDefault(); if (busy) return;
       if (checked.has(row.id)) { checked.delete(row.id); note.textContent = 'Controllo annullato.'; syncVerify(); root._syncConfirm(); return; }
       const result = reviewRow({ unit_id: unit.value, kind: kind.value, period_start: start.value, period_end: end.value, amount: amount.value });
-      if (result.error) { error.textContent = result.error; note.textContent = ''; return; }
+      if (result.error) { error.textContent = result.error; note.textContent = ''; advance = false; return; }
       error.textContent = '';
       if (dirty.has(row.id)) {
         busy = true; verify.disabled = true; remove.disabled = true; note.textContent = 'Salvataggio…';
@@ -580,7 +628,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
           const updated = await request(`/rest/v1/water_import_rows?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(result.value) });
           if (!Array.isArray(updated) || updated.length !== 1) throw new Error();
           Object.assign(row, result.value); dirty.delete(row.id);
-        } catch { error.textContent = 'Impossibile salvare la riga. Controlla i dati e riprova.'; note.textContent = ''; return; }
+        } catch { error.textContent = 'Impossibile salvare la riga. Controlla i dati e riprova.'; note.textContent = ''; advance = false; return; }
         finally {
           busy = false; verify.disabled = false; remove.disabled = false;
           for (const [, field] of entries) field.disabled = false;
@@ -589,6 +637,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         note.textContent = 'Riga salvata e controllata.';
       } else note.textContent = 'Riga controllata.';
       checked.add(row.id); syncVerify(); root._syncConfirm();
+      if (advance) { advance = false; goNext(); }
     });
     return form;
   }

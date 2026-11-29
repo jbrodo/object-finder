@@ -409,3 +409,27 @@ h1, h2, h3 { text-wrap: balance; }
 .product-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .page-heading > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 480px) { .product-label { display: none; } }
+/* Fast review: rows without warnings checked together, a compact one-line view on wide screens. */
+.review-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 16px 0; border-bottom: 1px solid #dce4e9; }
+.review-bulk-text { flex: 1 1 24ch; margin: 0; color: #293f4d; font-size: .9375rem; }
+.review-compact { display: none; align-items: center; gap: 8px; min-height: 44px; font-size: .875rem; color: #293f4d; }
+.review-compact input { width: 18px; height: 18px; accent-color: #1f5f8b; }
+@media (min-width: 1000px) {
+  .review-compact { display: inline-flex; }
+  .review-layout:has(> .review-rows.compact) { grid-template-columns: minmax(240px, .62fr) minmax(0, 1.6fr); }
+  .review-rows.compact .review-row-heading h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .review-rows.compact .review-fields label { white-space: nowrap; }
+  .review-rows.compact .review-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head controls" "fields fields" "error error"; align-items: center; gap: 6px 12px; padding: 12px 0; }
+  .review-rows.compact .review-row-heading { grid-area: head; }
+  .review-rows.compact .review-row-heading h3 { font-size: .9375rem; }
+  .review-rows.compact .review-fields { grid-area: fields; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1.15fr) minmax(0, .8fr); gap: 8px; }
+  .review-rows.compact .review-fields label { font-size: .75rem; font-weight: 500; }
+  .review-rows.compact .review-fields input, .review-rows.compact .review-fields select { min-height: 38px; margin-top: 2px; padding: 6px 8px; }
+  .review-rows.compact .source-note:not(.flagged) { display: none; }
+  .review-rows.compact .source-note { white-space: normal; }
+  .review-rows.compact .inline-error { grid-area: error; margin: 0; }
+  .review-rows.compact .inline-error:empty { display: none; }
+  .review-rows.compact .review-row-controls { grid-area: controls; margin: 0; flex-wrap: nowrap; }
+  .review-rows.compact .row-note { display: none; }
+  .review-rows.compact .verify-button { min-height: 38px; padding: 6px 14px; }
+}

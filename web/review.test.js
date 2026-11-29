@@ -7,10 +7,14 @@ class Node {
   constructor(tag = '') { this.tagName = tag; this.children = []; this.events = {}; this.attributes = {}; this.value = ''; this.textContent = ''; this.checked = false; this.disabled = false; }
   append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
   replaceChildren(...children) { this.children = []; this.append(...children); }
+  prepend(...children) { for (const child of children) child.parent = this; this.children.unshift(...children); }
   add(child) { this.append(child); if (this.children.length === 1) this.value = child.value; }
   setAttribute(name, value) { this.attributes[name] = value; }
   addEventListener(name, handler) { this.events[name] = handler; }
-  querySelector(selector) { return walk(this).find(node => selector === '[data-review-status]' && Object.hasOwn(node.attributes, 'data-review-status')) || null; }
+  querySelector(selector) {
+    if (selector === 'select, input') return walk(this).find(node => ['select', 'input'].includes(node.tagName)) || null;
+    return walk(this).find(node => selector === '[data-review-status]' && Object.hasOwn(node.attributes, 'data-review-status')) || null;
+  }
   remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
 }
 function walk(node) { return [node, ...node.children.flatMap(walk)]; }
@@ -233,5 +237,44 @@ test('unit labels are linked in bulk, creating missing units once and leaving to
     const unitSelect = walk(rowForm('AFS!B4')).find(node => node.tagName === 'select');
     assert.equal(unitSelect.value, 'new0');
     assert.ok(byText(walk(root).find(node => node.className === 'unit-assign'), 'Nessuna modifica da applicare'));
+  } finally { delete globalThis.document; delete globalThis.Option; delete globalThis.confirm; }
+});
+
+test('rows without warnings are checked together after a confirmation naming how many; Enter checks and moves on', async () => {
+  globalThis.document = { createElement: tag => new Node(tag) };
+  globalThis.Option = class extends Node { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } };
+  const asked = []; globalThis.confirm = message => { asked.push(message); return true; };
+  try {
+    const base = { unit_id: 'u1', kind: 'cold', amount: '1.5', period_start: '2023-10-01', period_end: '2024-09-30', source_warnings: [] };
+    const rows = [
+      { ...base, id: 'a', source_row: 'AFS!B2' },
+      { ...base, id: 'b', source_row: 'AFS!B3' },
+      { ...base, id: 'w', source_row: 'AFS!B4', source_warnings: ['formula_cached_value'] },
+      { ...base, id: 'n', source_row: 'AFS!B5', unit_id: null },
+    ];
+    const root = new Node('section');
+    const grants = ['view', 'import', 'edit'].map(permission => ({ project_id: 'p', user_id: 'user', feature: 'water', permission }));
+    const review = createReview({ root, close() {}, context: () => ({ projectId: 'p', buildingId: 'b', userId: 'user', grants }),
+      allRows: async table => ({ water_imports: [{ id: 'd', source_name: 'consumi.xlsx', created_by: 'user', confirmed_at: null }],
+        water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: rows, water_import_documents: [] })[table],
+      request: async () => [] });
+    await review.open(); await byText(root, 'consumi.xlsx').events.click();
+    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === sourceRef(source)));
+    const pressed = source => walk(rowForm(source)).find(node => node.className?.includes('verify-button')).attributes['aria-pressed'];
+    assert.ok(byText(root, '2 righe non hanno avvisi e sono complete.'));
+    assert.equal(rowForm('AFS!B2').attributes['aria-labelledby'], 'row-a', 'each row form is named by its source cell');
+    assert.equal(walk(rowForm('AFS!B2')).find(node => node.className?.includes('verify-button')).attributes['aria-label'], `Segna come controllata: ${sourceRef('AFS!B2')}`);
+    byText(root, 'Segna come controllate le righe senza avvisi').events.click();
+    assert.match(asked[0], /^Segnare come controllate 2 righe senza avvisi\?/);
+    assert.deepEqual(['AFS!B2', 'AFS!B3', 'AFS!B4', 'AFS!B5'].map(pressed), ['true', 'true', 'false', 'false']);
+    assert.ok(byText(root, 'Nessuna riga da segnare in blocco: le righe con avvisi si controllano una per una.'));
+    // Enter in a field of the row with a warning checks it, then the next row gets the focus.
+    let focused = null; const next = rowForm('AFS!B5');
+    for (const node of walk(next)) if (node.tagName === 'select' || node.tagName === 'input') node.focus = () => { focused ??= node; };
+    const form = rowForm('AFS!B4'); form.requestSubmit = () => form.events.submit({ preventDefault() {} });
+    const field = walk(form).find(node => node.tagName === 'input');
+    form.events.keydown({ key: 'Enter', target: { tagName: 'INPUT' }, preventDefault() {} }); await new Promise(r => setTimeout(r, 0));
+    assert.equal(pressed('AFS!B4'), 'true'); assert.ok(field);
+    assert.ok(focused && walk(next).includes(focused), 'focus moves to the next row to check');
   } finally { delete globalThis.document; delete globalThis.Option; delete globalThis.confirm; }
 });
