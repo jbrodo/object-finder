@@ -137,6 +137,9 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       const { next: id } = reviewProgress(rows, { checked, dirty }); const form = id && rowForms.get(id); if (!form) return false;
       form.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); form.querySelector?.('select, input')?.focus({ preventScroll: true }); return true;
     };
+    // Rows the extraction flagged come first: they are the ones that need a person's judgement.
+    const flaggedFirst = (a, b) => Number(Boolean(b.source_warnings?.length)) - Number(Boolean(a.source_warnings?.length));
+    rows = rows.slice().sort(flaggedFirst);
     for (const row of rows) {
       const form = renderRow(row, editable, goNext); rowForms.set(row.id, form); list.append(form);
       // The source excerpt follows the row being worked on.
@@ -577,7 +580,8 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     // Compact view on wide screens: one line of fields per row, the notes only where flagged.
     const compactLabel = el('label', null, 'review-compact'); const compact = el('input'); compact.type = 'checkbox';
     let stored = null; try { stored = globalThis.localStorage?.getItem('objectfinder.review.compact'); } catch { /* storage unavailable */ }
-    compact.checked = stored === '1';
+    // Long drafts open compact on wide screens unless the person chose otherwise.
+    compact.checked = stored === '1' || (stored == null && rows.length > 10);
     const applyCompact = () => { bar.parentNode?.classList?.toggle('compact', compact.checked); };
     compact.addEventListener('change', () => { applyCompact(); try { globalThis.localStorage?.setItem('objectfinder.review.compact', compact.checked ? '1' : '0'); } catch { /* storage unavailable */ } });
     compactLabel.append(compact, el('span', 'Vista compatta'));

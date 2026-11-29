@@ -262,6 +262,8 @@ test('rows without warnings are checked together after a confirmation naming how
     const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === sourceRef(source)));
     const pressed = source => walk(rowForm(source)).find(node => node.className?.includes('verify-button')).attributes['aria-pressed'];
     assert.ok(byText(root, '2 righe non hanno avvisi e sono complete.'));
+    const order = walk(root).filter(node => node.className === 'review-row').map(form => walk(form).find(n => n.tagName === 'h3').textContent);
+    assert.equal(order[0], sourceRef('AFS!B4'), 'rows with warnings come first');
     assert.equal(rowForm('AFS!B2').attributes['aria-labelledby'], 'row-a', 'each row form is named by its source cell');
     assert.equal(walk(rowForm('AFS!B2')).find(node => node.className?.includes('verify-button')).attributes['aria-label'], `Segna come controllata: ${sourceRef('AFS!B2')}`);
     byText(root, 'Segna come controllate le righe senza avvisi').events.click();
