@@ -643,3 +643,9 @@ h1, h2, h3 { text-wrap: balance; }
 .season-note { margin: 12px 0 0; font-size: .8125rem; color: #526571; }
 @media (max-width: 750px) { .project-switch, .project-switch select { width: 100%; min-width: 0; } }
 #project-switch[hidden] { display: none; }
+
+/* Resident's first visit: one question, then the page opens on their apartment. */
+.unit-choice { display: grid; gap: 6px; margin-top: 14px; font-size: .9375rem; font-weight: 600; color: #293f4d; }
+.unit-choice select { min-height: 44px; max-width: 22rem; padding: 8px 12px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; font: inherit; font-weight: 400; }
+.unit-choice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
+.change-unit { padding-left: 0; margin-top: 4px; }
