@@ -155,7 +155,7 @@ function normalize(path) {
 
 const MEASURES = [['AFS STAGIONE', 'cold', false], ['ACS STAGIONE', 'hot', false], ['AFS LETTURA', 'cold', true], ['ACS LETTURA (MC)', 'hot', true]];
 
-export async function extractWaterCandidates(bytes) {
+async function openWorkbook(bytes) {
   const zip = readZip(bytes);
   for (const part of ['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']) if (!zip.names.has(part)) throw new XlsxError('Il file non è un XLSX valido');
   const shared = zip.names.has('xl/sharedStrings.xml')
@@ -164,10 +164,37 @@ export async function extractWaterCandidates(bytes) {
   const rels = kid(parseXml(await zip.read('xl/_rels/workbook.xml.rels')), 'Relationships');
   const targets = new Map(kids(rels, 'Relationship')
     .filter(r => (r.attrs.Type ?? '').endsWith('/worksheet') && r.attrs.TargetMode !== 'External').map(r => [r.attrs.Id, r.attrs.Target]));
+  const sheets = kids(kid(workbook, 'sheets'), 'sheet').map(sheet => {
+    const target = targets.get(rId(sheet.attrs)) ?? '';
+    return { title: sheet.attrs.name ?? '', path: normalize(target.startsWith('/') ? target : `xl/${target}`) };
+  });
+  return { zip, shared, sheets };
+}
+
+// Every sheet as rows of cells (row number → column letter → text), to show a reviewer the
+// original row beside the extracted value.
+export async function readSheetGrid(bytes) {
+  const { zip, shared, sheets } = await openWorkbook(bytes);
+  const grid = new Map(); let count = 0;
+  for (const { title, path } of sheets) {
+    if (!path.startsWith('xl/worksheets/') || !zip.names.has(path)) continue;
+    const rows = new Map();
+    for (const row of kids(kid(kid(parseXml(await zip.read(path)), 'worksheet'), 'sheetData'), 'row')) {
+      if (++count > MAX_ROWS) throw new XlsxError('Troppe righe nel file');
+      const cells = new Map();
+      for (const cell of kids(row, 'c')) { const col = column(cell); const value = cellValue(cell, shared).trim(); if (col && value) cells.set(col, value); }
+      const number = Number(row.attrs.r ?? kids(row, 'c')[0]?.attrs.r?.match(/\d+$/)?.[0]);
+      if (Number.isInteger(number) && cells.size) rows.set(number, cells);
+    }
+    grid.set(title, rows);
+  }
+  return grid;
+}
+
+export async function extractWaterCandidates(bytes) {
+  const { zip, shared, sheets } = await openWorkbook(bytes);
   const result = { rows: [], warnings: [] }; let count = 0;
-  for (const sheet of kids(kid(workbook, 'sheets'), 'sheet')) {
-    const title = sheet.attrs.name ?? ''; const target = targets.get(rId(sheet.attrs)) ?? '';
-    const path = normalize(target.startsWith('/') ? target : `xl/${target}`);
+  for (const { title, path } of sheets) {
     if (!path.startsWith('xl/worksheets/') || !zip.names.has(path)) { result.warnings.push({ sheet: title, reason: 'foglio non disponibile' }); continue; }
     const rows = kids(kid(kid(parseXml(await zip.read(path)), 'worksheet'), 'sheetData'), 'row');
     count += rows.length;
@@ -207,3 +234,33 @@ export function oversizedFields(rows) {
 }
 
 export function sheetOf(row) { return row.source_row.slice(0, row.source_row.lastIndexOf('!')); }
+
+const columnIndex = col => [...col].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+
+// The original row of an extracted value: the sheet's first row as headings, the row itself and
+// the cell the value came from. Null when the sheet or row is not in the file.
+export function sourceExcerpt(grid, sourceRow) {
+  const at = String(sourceRow ?? '').lastIndexOf('!'); if (at < 0 || !grid) return null;
+  const sheet = sourceRow.slice(0, at); const match = sourceRow.slice(at + 1).match(/^([A-Z]+)([1-9][0-9]*)$/);
+  const rows = grid.get(sheet); if (!match || !rows) return null;
+  const [, col, rowText] = match; const rowNumber = Number(rowText);
+  const row = rows.get(rowNumber); if (!row) return null;
+  const firstNumber = Math.min(...rows.keys()); const header = rowNumber === firstNumber ? new Map() : rows.get(firstNumber);
+  const columns = [...new Set([...header.keys(), ...row.keys(), col])].sort((a, b) => columnIndex(a) - columnIndex(b));
+  return { sheet, col, rowNumber, headerNumber: rowNumber === firstNumber ? null : firstNumber, columns,
+    header: columns.map(c => header.get(c) ?? ''), values: columns.map(c => row.get(c) ?? '') };
+}
+
+// "25-26" or "2025-26" in a name: a heating season, the second year right after the first.
+export function seasonOf(name) {
+  for (const [, a, b] of String(name ?? '').matchAll(/(?<!\d)(?:20)?(\d{2})\s*[-/]\s*(?:20)?(\d{2})(?!\d)/g)) {
+    if ((Number(a) + 1) % 100 === Number(b)) return `${a}-${b}`;
+  }
+  return null;
+}
+
+// A sheet named for another season than the file is often an old sheet left in the workbook.
+export function seasonMismatch(sheet, fileName) {
+  const ofSheet = seasonOf(sheet), ofFile = seasonOf(fileName);
+  return ofSheet && ofFile && ofSheet !== ofFile ? { sheet: ofSheet, file: ofFile } : null;
+}

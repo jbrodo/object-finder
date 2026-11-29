@@ -376,3 +376,25 @@ details[open] > summary::before { transform: rotate(45deg); }
 p, li, dd { text-wrap: pretty; }
 h1, h2, h3 { text-wrap: balance; }
 .leaflet-container .leaflet-control-attribution { padding: 2px 6px; font-size: 11px; }
+
+/* The original row beside the review: spreadsheet-like, the value's cell highlighted. */
+.source-excerpt h3 { font-size: 1.05rem; margin: 0 0 10px; }
+.sheet-excerpt { width: 100%; min-width: 0; table-layout: auto; border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid #dce4e9; border-radius: 12px; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.sheet-excerpt caption { caption-side: top; text-align: left; padding: 0 0 8px; color: #293f4d; font-weight: 600; }
+.sheet-excerpt th, .sheet-excerpt td { padding: 7px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; border-bottom: 0; background: none; }
+.sheet-excerpt thead th { white-space: nowrap; }
+.sheet-excerpt tbody tr > *, .sheet-excerpt tbody tr:last-child td { border-top: 1px solid #e6ecef; }
+.sheet-excerpt thead th { font-size: .75rem; font-weight: 600; color: #526571; }
+.sheet-excerpt .sheet-col { width: 1%; white-space: nowrap; color: #526571; font-weight: 500; font-size: .75rem; }
+.sheet-heading { color: #405665; font-size: .8125rem; }
+.sheet-excerpt .sheet-value { color: #172b3a; font-weight: 600; text-align: right; }
+.sheet-excerpt thead th:last-child { text-align: right; }
+.sheet-value.empty { color: #8597a3; font-weight: 400; }
+.sheet-excerpt tr.current > * { background: #cde5ff; color: #001d32; }
+.sheet-excerpt tr.current .sheet-value { font-weight: 700; }
+.sheet-excerpt tbody tr:last-child > :first-child { border-bottom-left-radius: 11px; }
+.sheet-excerpt tbody tr:last-child > :last-child { border-bottom-right-radius: 11px; }
+.source-excerpt .source-note { display: block; margin-top: 8px; }
+.document-attach { margin-top: 12px; }
+.document-attach > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: #1f5f8b; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

@@ -1,6 +1,6 @@
 import { sourceRef } from './domain.js';
 import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod, WARNING_FIELDS } from './review-domain.js';
-import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, sheetOf, XlsxError } from './xlsx.js';
+import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, readSheetGrid, seasonMismatch, sheetOf, sourceExcerpt, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, WARNING_LABELS, warningSummary, XLSX_MIME } from './xlsx-import.js';
 
 const el = (tag, text, className) => {
@@ -14,7 +14,8 @@ const uuidFilter = id => `eq.${id}`;
 export function createReview({ root, context, allRows, request, uploadDocument, downloadDocument, close }) {
   let epoch = 0, draft = null, rows = [], units = [], dirty = new Set(), checked = new Set(), busy = false;
   let documents = [], objectUrls = [];
-  let contextSnapshot;
+  let contextSnapshot, showSource = () => {};
+  const grids = new Map(); // document id → its sheets, read once per session
 
   function hasUnsaved() { return dirty.size > 0; }
   function clearUrls() { for (const url of objectUrls) URL.revokeObjectURL(url); objectUrls = []; }
@@ -109,7 +110,11 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const list = el('div', null, 'review-rows');
     if (!rows.length) list.append(el('p', 'Questa bozza non contiene righe. Non può essere confermata.', 'empty'));
     const rowForms = new Map();
-    for (const row of rows) { const form = renderRow(row, editable); rowForms.set(row.id, form); list.append(form); }
+    for (const row of rows) {
+      const form = renderRow(row, editable); rowForms.set(row.id, form); list.append(form);
+      // The source excerpt follows the row being worked on.
+      form.addEventListener('focusin', () => showSource(row));
+    }
     layout.append(list);
     const progress = el('span', '', 'step-summary'); let reviewStep = null;
     if (editable && rows.length) {
@@ -176,6 +181,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       next.hidden = !info.next || info.complete;
     }
     root._syncConfirm = syncConfirm; syncConfirm();
+    showSource(rows.find(row => row.id === reviewProgress(rows, { checked, dirty }).next) ?? rows[0]);
   }
   function step(number, title, summary, done, ...content) {
     const details = el('details', null, done ? 'review-step done' : 'review-step'); details._done = done;
@@ -184,9 +190,48 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const body = el('div', null, 'review-step-body'); body.append(...content);
     details.append(head, body); return details;
   }
+  // The original beside the rows: for an Excel file, the row the value came from with its
+  // headings and the cell highlighted; any document can be opened or downloaded below it.
   function renderDocuments(editable) {
-    const section = el('section', null, 'review-documents'); section.append(el('h3', 'Documento originale'));
+    const section = el('section', null, 'review-documents');
+    const source = el('div', null, 'source-excerpt'); source.setAttribute('aria-live', 'polite');
     const list = el('div'); const preview = el('div', null, 'document-preview');
+    const sheet = documents.find(doc => doc.media_type === XLSX_MIME || /\.xlsx$/i.test(doc.filename ?? ''));
+    let current = null, grid = sheet ? grids.get(sheet.id) : null;
+    function drawSource() {
+      const row = current;
+      if (!sheet) { source.replaceChildren(el('h3', 'Documento originale')); return; }
+      const title = el('h3', 'Nel foglio Excel');
+      if (!row) { source.replaceChildren(title); return; }
+      if (grid === undefined || grid === null) { source.replaceChildren(title, el('p', 'Lettura del file originale…', 'review-info')); return; }
+      if (grid instanceof Error) { source.replaceChildren(title, el('p', 'Impossibile leggere il file originale: confronta i dati scaricandolo.', 'review-info')); return; }
+      const excerpt = sourceExcerpt(grid, row.source_row);
+      if (!excerpt) { source.replaceChildren(title, el('p', `La cella ${sourceRef(row.source_row) || 'di questa riga'} non è nel file allegato.`, 'review-info')); return; }
+      // One line per column (letter, heading, value): readable at any width, no sideways scroll.
+      const table = el('table', null, 'sheet-excerpt');
+      table.append(el('caption', `Foglio «${excerpt.sheet}» · riga ${excerpt.rowNumber}`));
+      const head = el('thead'); const headRow = el('tr');
+      for (const label of ['Col.', excerpt.headerNumber ? `Intestazione (riga ${excerpt.headerNumber})` : 'Intestazione', 'Valore']) { const th = el('th', label); th.scope = 'col'; headRow.append(th); }
+      head.append(headRow); table.append(head);
+      const body = el('tbody');
+      excerpt.columns.forEach((col, i) => {
+        const isValue = col === excerpt.col; const tr = el('tr', null, isValue ? 'current' : null);
+        const th = el('th', col, 'sheet-col'); th.scope = 'row';
+        const value = el('td', excerpt.values[i] || '—', excerpt.values[i] ? 'sheet-value' : 'sheet-value empty');
+        if (isValue) value.append(el('span', ' · valore importato', 'visually-hidden'));
+        tr.append(th, el('td', excerpt.header[i] || '', 'sheet-heading'), value); body.append(tr);
+      });
+      table.append(body); source.replaceChildren(title, table);
+      const mismatch = seasonMismatch(excerpt.sheet, sheet.filename);
+      if (mismatch) source.append(el('p', `Il foglio indica la stagione ${mismatch.sheet}, il file la ${mismatch.file}: controlla che sia il foglio giusto.`, 'source-note flagged'));
+    }
+    showSource = row => { current = row ?? null; drawSource(); };
+    if (sheet && grid === undefined) {
+      grids.set(sheet.id, null); const at = epoch;
+      downloadDocument(sheet).then(blob => blob.arrayBuffer()).then(buffer => readSheetGrid(new Uint8Array(buffer)))
+        .then(value => { grids.set(sheet.id, value); if (at === epoch) { grid = value; drawSource(); } })
+        .catch(error => { grids.set(sheet.id, error instanceof Error ? error : new Error()); if (at === epoch) { grid = grids.get(sheet.id); drawSource(); } });
+    }
     async function show(doc) {
       const current = epoch;
       status('Apertura del documento…');
@@ -205,9 +250,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       if (!documents.length) { list.append(el('p', 'Nessun documento allegato. Puoi confrontare i dati con il file originale separatamente.', 'review-info')); return; }
       for (const doc of documents) list.append(makeButton(doc.filename, () => show(doc), 'button text document-link'));
     }
-    renderList(); section.append(list, preview);
+    renderList(); drawSource(); section.append(source, list, preview);
     if (editable) {
-      section.append(el('p', 'Il file originale può contenere metadati, inclusa la posizione delle foto.', 'review-info'));
+      const more = el('details', null, 'document-attach'); more.append(el('summary', documents.length ? 'Allega un altro documento' : 'Allega il documento originale'));
+      more.append(el('p', 'Il file originale può contenere metadati, inclusa la posizione delle foto.', 'review-info'));
       const form = el('form', null, 'document-upload'); const file = el('input'); file.type = 'file'; file.required = true;
       file.accept = 'image/jpeg,image/png,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       form.append(fileField('Allega JPEG, PNG, PDF o XLSX (massimo 6 MB)', file));
@@ -219,7 +265,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         catch (error) { status(error.message || 'Caricamento non riuscito. Riprova.', true); }
         finally { busy = false; button.disabled = false; root._syncConfirm(); }
       });
-      section.append(form);
+      more.append(form); section.append(more);
     }
     return section;
   }
