@@ -49,8 +49,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const label = el('label', labelText); label.append(input);
     // Date fields repeat the date in words: the browser may show them as mm/dd/yyyy.
     if (input.type === 'date') {
-      const echo = el('small', longDate(input.value), 'date-echo'); echo.setAttribute('aria-hidden', 'true');
-      input.addEventListener('change', () => { echo.textContent = longDate(input.value); });
+      // Empty, it says the check will appear; filled, it repeats the date in words.
+      const words = () => longDate(input.value) || 'La data comparirà qui in parole.';
+      const echo = el('small', words(), 'date-echo'); echo.setAttribute('aria-hidden', 'true');
+      input.addEventListener('change', () => { echo.textContent = words(); });
       label.append(echo);
     }
     return label;

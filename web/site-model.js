@@ -234,9 +234,10 @@ export const LABEL_PX = { block: 13, room: 12 };
 export function labelSize(px, scale) { return scale > 0 ? px / scale : px; }
 export function roomLabelFits(text, spanUnits, scale, px = LABEL_PX.room) { return spanUnits * scale >= text.length * px * 0.56 + 8; }
 export function fitLabels(svg) {
-  const view = svg.viewBox?.baseVal; const width = svg.getBoundingClientRect?.().width;
-  if (!view?.width || !width) return;
-  const scale = width / view.width;
+  const view = svg.viewBox?.baseVal; const box = svg.getBoundingClientRect?.();
+  if (!view?.width || !box?.width) return;
+  // The drawing keeps its proportions inside the box (max-height can shrink it): use the smaller scale.
+  const scale = Math.min(box.width / view.width, box.height ? box.height / view.height : Infinity);
   for (const label of svg.querySelectorAll('.block-label')) label.style.fontSize = `${labelSize(LABEL_PX.block, scale).toFixed(2)}px`;
   for (const label of svg.querySelectorAll('.room-label')) {
     label.style.fontSize = `${labelSize(LABEL_PX.room, scale).toFixed(2)}px`;

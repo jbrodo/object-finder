@@ -292,14 +292,15 @@ function renderSummary() {
     };
     if (summary.hasCold) fact(KIND_NAMES.cold, `${formatAmount(summary.cold)} m³`, compare('cold'));
     if (summary.hasHot) fact(KIND_NAMES.hot, `${formatAmount(summary.hot)} m³`, compare('hot'));
-    if (!scope.unit) fact('Appartamenti con dati', `${summary.covered} di ${summary.units}`);
     box.append(facts);
+    // Coverage is about the data, not the water: a plain line under the totals.
+    if (!scope.unit) box.append(el('p', `${summary.covered} ${summary.covered === 1 ? 'appartamento' : 'appartamenti'} su ${summary.units} con dati in questo periodo.`, 'season-coverage'));
     if (!scope.unit && summary.missing.length) {
       const shown = summary.missing.slice(0, 6);
       box.append(el('p', `Senza dati in questo periodo: ${shown.join(', ')}${summary.missing.length > shown.length ? ` e altri ${summary.missing.length - shown.length}` : ''}.`, 'season-missing'));
     }
   }
-  box.append(el('p', 'Sempre l’ultimo periodo registrato: non cambia con i filtri della tabella.', 'season-note'));
+  box.append(el('p', 'Sempre l’ultimo periodo registrato: non cambia con i filtri della tabella.', 'season-note season-foot'));
   if (mine) {
     const change = el('button', 'Cambia appartamento', 'button text change-unit'); change.type = 'button';
     change.addEventListener('click', () => { try { globalThis.localStorage?.removeItem(`objectfinder.unit.${$('building').value}`); } catch { /* storage unavailable */ } state.block = null; state.blockUnits = null; state.siteView?.select(null); $('unit').value = 'all'; syncMoreFilters(); refreshWater(); });
