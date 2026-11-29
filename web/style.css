@@ -505,8 +505,8 @@ h1, h2, h3 { text-wrap: balance; }
 .site-model .garage-label { fill: #172b3a; }
 .model-editor { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e6ecef; }
 .model-editor h3 { margin: 0 0 6px; font-size: 1.05rem; }
-.model-editor > p { margin: 0 0 12px; color: #526571; font-size: .875rem; max-width: 70ch; }
-.site-preview:not(:empty) { margin-bottom: 12px; padding: 12px; border: 1px solid #dce4e9; border-radius: 12px; background: #fff; }
+.model-editor > p { margin: 0 0 12px; color: #526571; font-size: .875rem; max-width: 62ch; }
+.site-preview:not(:empty) { margin-bottom: 12px; }
 .model-json { display: block; width: 100%; margin-top: 6px; padding: 10px; border: 1px solid #aab9c2; border-radius: 8px; font: .8125rem/1.45 ui-monospace, "SFMono-Regular", Menlo, monospace; resize: vertical; }
 .model-note { min-height: 1.4em; margin: 8px 0; color: #293f4d; font-size: .875rem; }
 .model-actions { display: flex; flex-wrap: wrap; gap: 8px; }
