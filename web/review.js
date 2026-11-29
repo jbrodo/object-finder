@@ -1,4 +1,4 @@
-import { formatDate, KIND_NAMES, longDate, sourceRef, userMessage } from './domain.js';
+import { formatDate, KIND_LABELS, longDate, sourceRef, userMessage } from './domain.js';
 import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod, WARNING_FIELDS } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, readSheetGrid, seasonMismatch, sheetOf, sourceExcerpt, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, WARNING_LABELS, warningSummary, XLSX_MIME } from './xlsx-import.js';
@@ -146,6 +146,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     // After a row is checked with Enter, the next row to check gets the focus.
     const goNext = () => {
       const { next: id } = reviewProgress(rows, { checked, dirty }); const form = id && rowForms.get(id); if (!form) return false;
+      form.setAttribute('data-collapsed', 'false');
       form.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); form.querySelector?.('select, input')?.focus({ preventScroll: true }); return true;
     };
     // Rows the extraction flagged come first: they are the ones that need a person's judgement.
@@ -181,6 +182,13 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const footer = el('div', null, 'review-footer');
     const state = el('p', '', 'review-progress'); state.setAttribute('aria-live', 'polite');
     const next = makeButton('Prossima riga', () => { if (reviewStep) reviewStep.open = true; goNext(); }, 'button text');
+    // The rows that need judgement, one after the other.
+    const nextWarning = () => rows.find(row => !checked.has(row.id) && Array.isArray(row.source_warnings) && row.source_warnings.length);
+    const warningButton = makeButton('Prossimo avviso', () => {
+      const row = nextWarning(); const form = row && rowForms.get(row.id); if (!form) return;
+      if (reviewStep) reviewStep.open = true; form.setAttribute('data-collapsed', 'false');
+      form.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); form.querySelector?.('select, input')?.focus({ preventScroll: true });
+    }, 'button text');
     const actions = el('div', null, 'review-footer-actions');
     const summary = el('div', null, 'publish-summary'); summary.hidden = true;
     const confirmButton = makeButton('Conferma importazione', () => {
@@ -211,13 +219,13 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         publishNote.focus?.();
       } finally { busy = false; syncConfirm(); if (publishButton) publishButton.disabled = false; }
     }
-    actions.append(next, confirmButton); footer.append(state, actions, summary); root.append(footer);
+    actions.append(warningButton, next, confirmButton); footer.append(state, actions, summary); root.append(footer);
     function syncConfirm() {
       const info = reviewProgress(rows, { checked, dirty });
       confirmButton.disabled = !mayConfirm || busy || !info.complete;
       progress.textContent = `${checked.size} di ${rows.length} ${rows.length === 1 ? 'riga controllata' : 'righe controllate'}`;
       state.textContent = !rows.length ? 'Questa bozza non contiene righe.' : info.complete ? 'Tutte le righe sono controllate.' : info.text;
-      next.hidden = !info.next || info.complete;
+      next.hidden = !info.next || info.complete; warningButton.hidden = !nextWarning();
       root._syncBulk?.();
     }
     root._syncConfirm = syncConfirm; syncConfirm();
@@ -609,6 +617,18 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const rowName = sourceRef(row.source_row) || 'Riga importata'; const headingId = `row-${row.id}`;
     const title = el('h3', rowName); title.id = headingId; form.setAttribute('aria-labelledby', headingId);
     const head = el('div', null, 'review-row-heading'); head.append(title);
+    // One line says where the row stands; rows with nothing to decide fold to that line.
+    const rowStatus = el('span', '', 'row-status');
+    const toggle = el('button', '', 'button text row-toggle'); toggle.type = 'button';
+    const isCollapsed = () => (form.getAttribute ? form.getAttribute('data-collapsed') : form.attributes?.['data-collapsed']) === 'true';
+    const setCollapsed = value => { form.setAttribute('data-collapsed', String(value)); syncToggle(); };
+    toggle.addEventListener('click', () => setCollapsed(!isCollapsed()));
+    const syncToggle = () => {
+      const collapsed = isCollapsed();
+      toggle.textContent = collapsed ? 'Apri' : 'Chiudi'; toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.setAttribute('aria-label', `${collapsed ? 'Apri' : 'Chiudi'} ${rowName}`);
+    };
+    head.append(rowStatus, toggle);
     const slot = el('div', null, 'row-source'); slot.hidden = true; rowSlots.set(row.id, { row, slot }); if (sheetGrid) fillSlot(row, slot);
     form.append(head, slot);
     // Each field shows what the document says next to the value being confirmed; a field with an
@@ -617,7 +637,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const flagged = field => warnings.filter(code => WARNING_FIELDS[code] === field).map(code => WARNING_LABELS[code] ?? code);
     const fields = el('div', null, 'review-fields');
     const unit = select([{ value: '', label: 'Seleziona' }, ...units.map(u => ({ value: u.id, label: [u.section, u.label].filter(Boolean).join(' · ') }))], row.unit_id);
-    const kind = select([{ value: '', label: 'Seleziona' }, { value: 'cold', label: KIND_NAMES.cold }, { value: 'hot', label: KIND_NAMES.hot }], row.kind);
+    const kind = select([{ value: '', label: 'Seleziona' }, { value: 'cold', label: KIND_LABELS.cold }, { value: 'hot', label: KIND_LABELS.hot }], row.kind);
     const start = input('date', row.period_start); const end = input('date', row.period_end);
     const amount = input('text', row.amount == null ? '' : String(row.amount).replace('.', ',')); amount.inputMode = 'decimal';
     const entries = [['Appartamento', unit], ['Tipo di acqua', kind], ['Dal', start], ['Al', end], ['Consumo (m³)', amount]];
@@ -661,14 +681,20 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     remove.disabled = !editable;
     function syncVerify() {
       const done = checked.has(row.id);
+      const warningCount = Array.isArray(row.source_warnings) ? row.source_warnings.length : 0;
+      rowStatus.textContent = done ? 'Controllata' : dirty.has(row.id) ? 'Modificata, da salvare' : warningCount ? `${warningCount} ${warningCount === 1 ? 'avviso' : 'avvisi'}` : 'Da controllare';
+      rowStatus.className = `row-status ${done ? 'done' : warningCount ? 'warn' : ''}`.trim();
       verify.setAttribute('aria-pressed', String(done));
       verify.textContent = done ? 'Controllata' : dirty.has(row.id) ? 'Salva e segna come controllata' : 'Segna come controllata';
       verify.className = done ? 'button primary verify-button done' : 'button outlined verify-button';
       // The button's name says which row it acts on, for people who move between buttons.
       verify.setAttribute('aria-label', `${verify.textContent}: ${rowName}`); remove.setAttribute('aria-label', `Escludi riga: ${rowName}`);
     }
-    form._syncVerify = message => { note.textContent = message ?? ''; syncVerify(); };
+    form._syncVerify = message => { note.textContent = message ?? ''; syncVerify(); if (checked.has(row.id)) { form.setAttribute('data-collapsed', 'true'); syncToggle(); } };
     controls.append(verify, note, remove); form.append(controls); syncVerify();
+    // Folded at first: rows already checked, and complete rows the extraction had no doubt about.
+    const complete = !reviewRow({ unit_id: row.unit_id ?? '', kind: row.kind ?? '', period_start: row.period_start ?? '', period_end: row.period_end ?? '', amount: row.amount == null ? '' : String(row.amount) }).error;
+    setCollapsed(editable && (checked.has(row.id) || (!(row.source_warnings?.length) && complete)));
     // Enter in a field checks the row (saving it if changed) and moves to the next one.
     form.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !['INPUT', 'SELECT'].includes(event.target?.tagName)) return;
@@ -678,7 +704,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     for (const [, field] of entries) field.addEventListener('input', () => { dirty.add(row.id); checked.delete(row.id); note.textContent = ''; syncVerify(); root._syncConfirm(); });
     form.addEventListener('submit', async event => {
       event.preventDefault(); if (busy) return;
-      if (checked.has(row.id)) { checked.delete(row.id); note.textContent = 'Controllo annullato.'; syncVerify(); root._syncConfirm(); return; }
+      if (checked.has(row.id)) { checked.delete(row.id); note.textContent = 'Controllo annullato.'; syncVerify(); setCollapsed(false); root._syncConfirm(); return; }
       const result = reviewRow({ unit_id: unit.value, kind: kind.value, period_start: start.value, period_end: end.value, amount: amount.value });
       if (result.error) { error.textContent = result.error; note.textContent = ''; advance = false; return; }
       error.textContent = '';
@@ -699,7 +725,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         }
         note.textContent = 'Riga salvata e controllata.';
       } else note.textContent = 'Riga controllata.';
-      checked.add(row.id); syncVerify(); root._syncConfirm();
+      checked.add(row.id); syncVerify(); setCollapsed(true); root._syncConfirm();
       if (advance) { advance = false; goNext(); }
     });
     return form;

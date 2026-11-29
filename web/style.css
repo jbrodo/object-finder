@@ -649,3 +649,14 @@ h1, h2, h3 { text-wrap: balance; }
 .unit-choice select { min-height: 44px; max-width: 22rem; padding: 8px 12px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; font: inherit; font-weight: 400; }
 .unit-choice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
 .change-unit { padding-left: 0; margin-top: 4px; }
+
+/* Each review row says where it stands; rows with nothing to decide fold to that line. */
+.review-row-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.row-status { font-size: .8125rem; font-weight: 600; color: #405665; }
+.row-status.warn { color: #6b4500; }
+.row-status.done { color: #1f5f8b; }
+.row-toggle { margin-left: auto; min-height: 36px; padding: 4px 0 4px 8px; }
+.review-row[data-collapsed="true"] { padding: 10px 0; }
+.review-row[data-collapsed="true"] > :not(.review-row-heading):not(.undo-row) { display: none; }
+/* The sticky footer never covers the last row. */
+.review-rows { padding-bottom: 140px; }

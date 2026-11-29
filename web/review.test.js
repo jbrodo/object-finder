@@ -264,6 +264,12 @@ test('rows without warnings are checked together after a confirmation naming how
     assert.ok(byText(root, '2 righe non hanno avvisi e sono complete.'));
     const order = walk(root).filter(node => node.className === 'review-row').map(form => walk(form).find(n => n.tagName === 'h3').textContent);
     assert.equal(order[0], sourceRef('AFS!B4'), 'rows with warnings come first');
+    const statusOf = source => walk(rowForm(source)).find(n => String(n.className).startsWith('row-status')).textContent;
+    assert.equal(statusOf('AFS!B4'), '1 avviso');
+    assert.equal(statusOf('AFS!B2'), 'Da controllare');
+    assert.equal(rowForm('AFS!B2').attributes['data-collapsed'], 'true', 'a complete row without warnings starts folded');
+    assert.equal(rowForm('AFS!B4').attributes['data-collapsed'], 'false', 'a row with a warning starts open');
+    assert.ok(byText(root, 'Prossimo avviso'));
     assert.equal(rowForm('AFS!B2').attributes['aria-labelledby'], 'row-a', 'each row form is named by its source cell');
     assert.equal(walk(rowForm('AFS!B2')).find(node => node.className?.includes('verify-button')).attributes['aria-label'], `Segna come controllata: ${sourceRef('AFS!B2')}`);
     byText(root, 'Segna come controllate le righe senza avvisi').events.click();
