@@ -319,7 +319,7 @@ td.nowrap { white-space: nowrap; }
 .object-popup { display: grid; gap: 2px; font: 14px/1.4 Roboto, system-ui, sans-serif; }
 .object-popup .button { padding-left: 0; min-height: 36px; justify-self: start; }
 /* Object page: a view of its own, the list's heading and filters step aside. */
-#dashboard-main.object-open > .page-heading, #dashboard-main.object-open > .section-tabs, #dashboard-main.object-open > .filters { display: none; }
+#dashboard-main.object-open > .page-heading, #dashboard-main.object-open > .section-bar, #dashboard-main.object-open > .filters { display: none; }
 #dashboard-main.object-open .objects-home { margin-top: 0; }
 .object-page { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "name name" "main side"; gap: 0 32px; align-items: start; }
 .object-page > h2 { grid-area: name; font-size: 1.75rem; margin: 8px 0 0; }
