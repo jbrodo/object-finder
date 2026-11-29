@@ -16,7 +16,7 @@ export function createPermissions({ root, request, allRows, context, close }) {
     const current = ++epoch, { projectId: project, projectName, userId } = context();
     root.replaceChildren(); const back = button(context().backLabel ?? 'Indietro', () => { if (!busy) { epoch++; close(); } }); back.className = 'button text review-back'; root.append(back);
     root.append(node('h1', 'Membri e permessi'));
-    const intro = node('p', 'Aggiungi i membri del progetto, attiva le funzioni e scegli cosa può fare ognuno. I permessi delle funzioni sono indipendenti: per consultare serve anche “Consulta”.'); intro.className = 'review-lead'; root.append(intro);
+    const intro = node('p', 'Prima le persone del progetto e il loro ruolo, poi le funzioni e cosa può fare ognuno. I permessi delle funzioni valgono per tutti, anche per il proprietario: spunta anche i tuoi.'); intro.className = 'review-lead'; root.append(intro);
     const status = node('p', flash?.done ?? 'Caricamento dei membri…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); root.append(status);
     try {
       const [members, features, grants, invites] = await Promise.all([
@@ -40,9 +40,9 @@ export function createPermissions({ root, request, allRows, context, close }) {
       const say = message => { status.textContent = message; };
       const enabled = features.filter(f => f.enabled && FEATURE_ACTIONS[f.feature]).map(f => f.feature);
       root.append(renderMembers({ request, project, projectName, userId, members, invites, act, say, flash, enabled, grants }));
+      const featuresTitle = node('h2', 'Funzioni e permessi'); featuresTitle.className = 'permissions-group-title'; root.append(featuresTitle);
       for (const [feature, title] of Object.entries(labels)) {
-        const section = node('section'); section.className = 'permission-section'; section.append(node('h2', title));
-        const legend = node('p', FEATURE_ACTIONS[feature].map(([action, what]) => `${actions[action]}: ${what}`).join(' · ') + '.'); legend.className = 'permission-legend'; section.append(legend);
+        const section = node('section'); section.className = 'permission-section'; section.append(node('h3', title));
         // Feedback for this section's controls stays next to them.
         const local = node('p'); local.className = 'permission-status'; local.setAttribute('role', 'status'); local.setAttribute('aria-live', 'polite');
         const toggleLabel = node('label'); toggleLabel.className = 'permission-toggle'; const toggle = node('input'); toggle.type = 'checkbox';
@@ -60,7 +60,13 @@ export function createPermissions({ root, request, allRows, context, close }) {
         const tableWrap = node('div'); tableWrap.className = 'table-wrap'; const table = node('table'); table.className = 'permission-table';
         const head = node('thead'), tr = node('tr');
         const featureActions = FEATURE_ACTIONS[feature].map(([action]) => [action, actions[action]]);
-        for (const name of ['Membro', ...featureActions.map(([, label]) => label)]) { const th = node('th', name); th.scope = 'col'; tr.append(th); }
+        // Each permission says what it allows right under its name.
+        const meaning = Object.fromEntries(FEATURE_ACTIONS[feature]);
+        for (const [action, name] of [[null, 'Membro'], ...featureActions]) {
+          const th = node('th', name); th.scope = 'col';
+          if (action) { const what = node('small', meaning[action]); what.className = 'permission-what'; th.append(what); }
+          tr.append(th);
+        }
         head.append(tr); table.append(head); const body = node('tbody');
         for (const member of members) {
           const row = node('tr'); const who = node('td', `${member.email || 'Membro'} · ${roleLabel(member.role)}`); who.className = 'permission-member'; row.append(who);
@@ -86,7 +92,17 @@ export function createPermissions({ root, request, allRows, context, close }) {
           }
           body.append(row);
         }
-        table.append(body); tableWrap.append(table); section.append(tableWrap, local); root.append(section);
+        table.append(body); tableWrap.append(table); section.append(tableWrap);
+        // Everyone can be given "Consulta" in one step; the other permissions stay one by one.
+        const missing = members.filter(member => !grants.some(g => g.feature === feature && g.user_id === member.user_id && g.permission === 'view'));
+        if (toggle.checked && missing.length) {
+          const all = button(`Dai «Consulta» a tutti (${missing.length} ${missing.length === 1 ? 'membro' : 'membri'})`, () => act(async () => {
+            await request('/rest/v1/project_feature_grants', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              body: JSON.stringify(missing.map(member => ({ project_id: project, feature, user_id: member.user_id, permission: 'view' }))) });
+          }, `«Consulta» dato a ${missing.length} ${missing.length === 1 ? 'membro' : 'membri'} per ${title.toLowerCase()}.`));
+          all.className = 'button outlined permission-all'; section.append(all);
+        }
+        section.append(local); root.append(section);
       }
     } catch { if (current === epoch) status.textContent = 'Impossibile caricare i permessi. Torna indietro e riprova.'; }
   }

@@ -156,7 +156,11 @@ test('members without access are flagged and new accounts can get «Consulta» r
     assert.equal(warnings.length, 1);
     assert.equal(byLabel(root, 'Importa: b@example.com · Analisi inventario'), undefined);
     assert.ok(byLabel(root, 'Gestisce: b@example.com · Consumi d’acqua'));
-    assert.ok(text(root).includes('Gestisce: elimina appartamenti e consumi registrati'));
+    assert.ok(text(root).includes('elimina appartamenti e consumi registrati'), 'each permission explains itself under its name');
+    assert.ok(byText(root, 'Dai «Consulta» a tutti (1 membro)'), 'one step gives «Consulta» to whoever lacks it');
+    await byText(root, 'Dai «Consulta» a tutti (1 membro)').events.click();
+    assert.deepEqual(calls.findLast(c => c.path === '/rest/v1/project_feature_grants').body, [{ project_id: 'p', feature: 'water', user_id: 'u2', permission: 'view' }]);
+    calls.length = 0;
     const form = walk(root).find(n => n.tag === 'form');
     walk(form).find(n => n.tag === 'input' && n.type === 'email').value = 'nuova@example.com';
     await form.events.submit({});

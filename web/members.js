@@ -48,7 +48,7 @@ function roleSelect(selected, label) {
  */
 export function renderMembers({ request, project, projectName, userId, members, invites, act, say, flash, enabled = [], grants = [] }) {
   const section = node('section', null, 'permission-section members');
-  section.append(node('h2', 'Membri'));
+  section.append(node('h2', 'Persone'));
   section.append(node('p', 'Il ruolo vale per tutto il progetto. Le funzioni opzionali, come i consumi d’acqua, richiedono anche i permessi più sotto.', 'review-info'));
 
   const list = node('ul', null, 'member-list');
@@ -134,7 +134,7 @@ export function renderMembers({ request, project, projectName, userId, members, 
   const submit = node('button', 'Aggiungi', 'button primary'); submit.type = 'submit';
   const grantLabel = node('label', null, 'member-grant'); const grantView = node('input'); grantView.type = 'checkbox'; grantView.checked = true;
   grantLabel.append(grantView, node('span', 'Dagli subito «Consulta» sulle funzioni attive (solo se ha già un account)'));
-  form.append(node('h3', 'Aggiungi un membro'), node('p', 'Se la persona non ha ancora un account, l’invito vale quando si registra con questa email e la conferma.', 'review-info'), emailLabel, roleLabelNode, ...(enabled.length ? [grantLabel] : []), submit);
+  form.append(node('p', 'Se la persona non ha ancora un account, l’invito vale quando si registra con questa email e la conferma.', 'review-info'), emailLabel, roleLabelNode, ...(enabled.length ? [grantLabel] : []), submit);
   form.addEventListener('submit', event => {
     event.preventDefault?.();
     const address = email.value.trim().toLowerCase();
@@ -142,7 +142,9 @@ export function renderMembers({ request, project, projectName, userId, members, 
     if (members.some(m => (m.email ?? '').toLowerCase() === address)) return say(`${address} è già membro: cambia il ruolo dall’elenco.`);
     return act(() => addByEmail(address, role.value, grantView.checked));
   });
-  section.append(form);
+  // Adding someone is occasional: the form waits behind a disclosure, open when the project has no one else.
+  const adding = node('details', null, 'member-add'); adding.open = members.length <= 1;
+  adding.append(node('summary', 'Aggiungi un membro'), form); section.append(adding);
 
   if (flash?.invite) {
     const { email: to, role: as, mail } = flash.invite, message = inviteMessage(projectName, to, as);

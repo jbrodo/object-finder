@@ -523,3 +523,13 @@ h1, h2, h3 { text-wrap: balance; }
 .site-model .roof.front.light { fill: #e0ece3; }
 .site-block.selected .roof.back, .site-block.selected .roof.front { fill: #b9d8f5; }
 .site-block.selected .roof.front.light { fill: #cde5ff; }
+
+/* Members and permissions: people first, then features; each permission explains itself. */
+.permissions-group-title { margin: 40px 0 0; font-size: 1.35rem; }
+.permission-section h3 { margin: 0 0 8px; font-size: 1.1rem; }
+.permission-what { display: block; margin-top: 2px; font-size: .75rem; font-weight: 400; color: #526571; max-width: 18ch; margin-inline: auto; text-wrap: balance; }
+.permission-all { margin-top: 12px; }
+.member-add { margin-top: 20px; }
+.member-add > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: #1f5f8b; }
+.member-add[open] > summary { margin-bottom: 8px; }
+.permission-section.members > h2 { font-size: 1.35rem; }
