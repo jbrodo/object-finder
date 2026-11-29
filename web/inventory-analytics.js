@@ -22,7 +22,7 @@ export function summarizeInventory(rootPlace, places, objects) {
 export function placeOptions(places, buildings = []) {
   const linked = new Map();
   for (const b of buildings) if (b.place_id) linked.set(b.place_id, [...(linked.get(b.place_id) ?? []), b.name]);
-  return places.map(p => ({ id: p.id, label: (placeLabel(p.id, places) || 'Senza nome') + (linked.has(p.id) ? ` (edificio ${linked.get(p.id).join(', ')})` : '') }))
+  return places.map(p => ({ id: p.id, label: (placeLabel(p.id, places) || 'Senza nome') + (linked.has(p.id) ? ` (condominio ${linked.get(p.id).join(', ')})` : '') }))
     .sort((a, b) => a.label.localeCompare(b.label, 'it'));
 }
 

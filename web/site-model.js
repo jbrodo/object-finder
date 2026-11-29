@@ -50,23 +50,23 @@ export function parseSiteModel(input) {
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new SiteModelError('Il modello deve essere un oggetto JSON');
   if (raw.version !== 1) throw new SiteModelError('Versione del modello non supportata: usa "version": 1');
-  if (!Array.isArray(raw.blocks) || !raw.blocks.length || raw.blocks.length > MAX_BLOCKS) throw new SiteModelError(`Servono da 1 a ${MAX_BLOCKS} edifici in "blocks"`);
+  if (!Array.isArray(raw.blocks) || !raw.blocks.length || raw.blocks.length > MAX_BLOCKS) throw new SiteModelError(`Servono da 1 a ${MAX_BLOCKS} scale in "blocks"`);
   const floorHeight = raw.floorHeight == null ? 3 : raw.floorHeight;
   if (!Number.isFinite(floorHeight) || floorHeight < 2 || floorHeight > 6) throw new SiteModelError('"floorHeight" va da 2 a 6 metri');
   const ids = new Set();
   const blocks = raw.blocks.map((block, i) => {
     const id = text(block?.id, 40) || `b${i + 1}`;
-    if (ids.has(id)) throw new SiteModelError(`Edificio ${i + 1}: l’id «${id}» è ripetuto`); ids.add(id);
+    if (ids.has(id)) throw new SiteModelError(`Scala ${i + 1}: l’id «${id}» è ripetuto`); ids.add(id);
     const floors = block?.floors;
-    if (!Number.isInteger(floors) || floors < 1 || floors > 40) throw new SiteModelError(`Edificio ${i + 1}: "floors" è un numero intero da 1 a 40`);
-    const footprint = polygon(block.footprint, `Edificio ${i + 1}`);
+    if (!Number.isInteger(floors) || floors < 1 || floors > 40) throw new SiteModelError(`Scala ${i + 1}: "floors" è un numero intero da 1 a 40`);
+    const footprint = polygon(block.footprint, `Scala ${i + 1}`);
     const roof = block.roof ?? 'flat';
-    if (!['flat', 'hip'].includes(roof)) throw new SiteModelError(`Edificio ${i + 1}: "roof" è flat o hip`);
+    if (!['flat', 'hip'].includes(roof)) throw new SiteModelError(`Scala ${i + 1}: "roof" è flat o hip`);
     // A hip roof sits on a rectangle: the footprint itself, or "roofBase" when the footprint has
     // small steps (they keep a flat roof).
-    const roofBase = block.roofBase == null ? null : polygon(block.roofBase, `Edificio ${i + 1}, base del tetto`);
-    if (roof === 'hip' && (roofBase ?? footprint).length !== 4) throw new SiteModelError(`Edificio ${i + 1}: il tetto a padiglione richiede una pianta rettangolare di 4 punti o una "roofBase" di 4 punti`);
-    return { id, label: text(block.label, 80, `Edificio ${i + 1}`) || `Edificio ${i + 1}`, section: text(block.section, 80), floors, roof, footprint, roofBase };
+    const roofBase = block.roofBase == null ? null : polygon(block.roofBase, `Scala ${i + 1}, base del tetto`);
+    if (roof === 'hip' && (roofBase ?? footprint).length !== 4) throw new SiteModelError(`Scala ${i + 1}: il tetto a padiglione richiede una pianta rettangolare di 4 punti o una "roofBase" di 4 punti`);
+    return { id, label: text(block.label, 80, `Scala ${i + 1}`) || `Scala ${i + 1}`, section: text(block.section, 80), floors, roof, footprint, roofBase };
   });
   let garage = null;
   if (raw.garage != null) {
@@ -141,7 +141,7 @@ export function renderSiteModel(container, model, { level = 'ground', selected =
   const xs = [...tops, ...bottoms].map(p => p[0]), ys = [...tops, ...bottoms].map(p => p[1]);
   const pad = 6, minX = Math.min(...xs) - pad, minY = Math.min(...ys) - pad;
   const svg = svgEl('svg', { viewBox: `${minX.toFixed(1)} ${minY.toFixed(1)} ${(Math.max(...xs) - minX + pad).toFixed(1)} ${(Math.max(...ys) - minY + pad).toFixed(1)}`, class: `site-model level-${level}`, role: 'group' });
-  svg.setAttribute('aria-label', level === 'garage' ? 'Modello del complesso, piano −1' : 'Modello del complesso');
+  svg.setAttribute('aria-label', level === 'garage' ? 'Disegno del condominio, piano −1' : 'Disegno del condominio');
   const garageView = level === 'garage';
 
   // The ground slab: its edge shows the underground level's depth.
@@ -225,9 +225,9 @@ export const EXAMPLE_MODEL = {
   version: 1, floorHeight: 3,
   lot: [[0, 0], [70, 0], [70, 40], [50, 62], [0, 62]],
   blocks: [
-    { id: 'a', label: 'Edificio A', section: 'A', floors: 4, footprint: [[6, 4], [28, 4], [28, 22], [6, 22]] },
-    { id: 'b', label: 'Edificio B', section: 'B', floors: 4, footprint: [[40, 4], [64, 4], [64, 22], [40, 22]] },
-    { id: 'c', label: 'Edificio C', section: 'C', floors: 4, footprint: [[6, 32], [34, 32], [34, 40], [16, 40], [16, 48], [34, 48], [34, 56], [6, 56]] },
+    { id: 'a', label: 'Scala A', section: 'A', floors: 4, footprint: [[6, 4], [28, 4], [28, 22], [6, 22]] },
+    { id: 'b', label: 'Scala B', section: 'B', floors: 4, footprint: [[40, 4], [64, 4], [64, 22], [40, 22]] },
+    { id: 'c', label: 'Scala C', section: 'C', floors: 4, footprint: [[6, 32], [34, 32], [34, 40], [16, 40], [16, 48], [34, 48], [34, 56], [6, 56]] },
   ],
   paths: [[[0, 24], [70, 24], [70, 30], [0, 30]], [[30, 0], [38, 0], [38, 24], [30, 24]]],
   garage: { label: 'Autorimessa', outline: [[2, 2], [68, 2], [68, 38], [2, 38]],
@@ -245,7 +245,7 @@ export function mountSiteView(container, model, { describe = () => '', onSelect 
   let level = 'ground', current = selected;
   const bar = el('div', null, 'site-bar');
   const switcher = el('div', null, 'view-switch'); switcher.setAttribute('role', 'group'); switcher.setAttribute('aria-label', 'Livello');
-  const levels = [['ground', 'Edifici'], ...(model.garage ? [['garage', 'Piano −1']] : [])];
+  const levels = [['ground', 'Scale'], ...(model.garage ? [['garage', 'Piano −1']] : [])];
   const buttons = levels.map(([key, label]) => {
     const b = el('button', label, 'view-option'); b.type = 'button';
     b.addEventListener('click', () => { if (level === key) return; level = key; if (key === 'garage') choose(null, false); draw(); });
@@ -263,7 +263,7 @@ export function mountSiteView(container, model, { describe = () => '', onSelect 
     renderSiteModel(drawing, model, { level, selected: current, describe, onSelect: id => choose(id) });
     const block = model.blocks.find(b => b.id === current);
     info.textContent = level === 'garage' ? [model.garage.label, describe('garage')].filter(Boolean).join(' · ')
-      : block ? [block.label, describe(block.id)].filter(Boolean).join(' · ') : 'Scegli un edificio per vederne i dati.';
+      : block ? [block.label, describe(block.id)].filter(Boolean).join(' · ') : 'Scegli una scala per vederne i dati.';
   }
   draw();
   return { select: id => choose(id, false) };

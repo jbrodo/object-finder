@@ -1,7 +1,7 @@
 // Project members and invites, managed through the same RPCs used by the Android app
 // (migrations 004, 007, 013): the client never reads auth.users or writes project_members directly.
 
-export const ROLE_LABELS = { owner: 'Proprietario', admin: 'Amministratore', editor: 'Editor', viewer: 'Solo lettura', tracker: 'Tracker' };
+export const ROLE_LABELS = { owner: 'Proprietario', admin: 'Amministratore', editor: 'Collaboratore', viewer: 'Solo lettura', tracker: 'Tracker' };
 export const ASSIGNABLE_ROLES = ['admin', 'editor', 'viewer', 'tracker'];
 export const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 

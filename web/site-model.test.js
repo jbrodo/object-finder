@@ -14,7 +14,7 @@ test('a broken model is refused with a sentence naming the problem', () => {
   const bad = (change, message) => assert.throws(() => parseSiteModel({ ...structuredClone(EXAMPLE_MODEL), ...change }), error => error instanceof SiteModelError && message.test(error.message));
   assert.throws(() => parseSiteModel('{'), /JSON valido/);
   bad({ version: 2 }, /Versione/);
-  bad({ blocks: [] }, /da 1 a 20 edifici/);
+  bad({ blocks: [] }, /da 1 a 20 scale/);
   bad({ blocks: [{ id: 'a', floors: 0, footprint: [[0, 0], [1, 0], [1, 1]] }] }, /floors/);
   bad({ blocks: [{ id: 'a', floors: 2, footprint: [[0, 0], [1, 0]] }] }, /da 3 a 64 punti/);
   bad({ blocks: [{ id: 'a', floors: 2, footprint: [[0, 0], [1, 0], [1, 'x']] }] }, /\[x, y\]/);

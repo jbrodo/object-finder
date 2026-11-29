@@ -115,12 +115,12 @@ async function allRows(table, filters = {}) {
     if (offset >= total) return result;
     if (!data.length) throw new Error('Impossibile completare il caricamento dei dati.');
   }
-  throw new Error('Questo edificio ha troppi dati da caricare. Seleziona un altro edificio o contatta un amministratore.');
+  throw new Error('Questo condominio ha troppi dati da caricare. Seleziona un altro condominio o contatta un amministratore.');
 }
 function signOut() {
   review.invalidate(); permissions.invalidate(); inventoryHome.invalidate(); objectsHome.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
   state.generation++; Object.assign(state, { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [] });
-  clearConsumption(); populate($('project'), [], 'Nessun progetto'); populate($('building'), [], 'Nessun edificio');
+  clearConsumption(); populate($('project'), [], 'Nessun progetto'); populate($('building'), [], 'Nessun condominio');
   $('password').value = ''; $('account').textContent = ''; $('product-label').textContent = 'Area web'; $('results').replaceChildren(); showAuth(false);
 }
 async function loadProjects() {
@@ -136,7 +136,7 @@ async function loadProjects() {
   if (generation !== state.generation) return;
   Object.assign(state, { projects, features, grants, memberships }); populate($('project'), projects, 'Nessun progetto');
   if (projects.some(p => p.id === selected)) $('project').value = selected;
-  if (!projects.length) { setMode('objects'); $('sections').hidden = true; populate($('building'), [], 'Nessun edificio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
+  if (!projects.length) { setMode('objects'); $('sections').hidden = true; populate($('building'), [], 'Nessun condominio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
   await loadBuildings();
 }
 async function loadBuildings() {
@@ -163,11 +163,11 @@ async function loadBuildings() {
   populate($('building'), [], 'Caricamento…');
   if (mode === 'inventory') { $('results').replaceChildren(); $('count').textContent = ''; await inventoryHome.open(); return; }
   if (mode === 'objects') { $('results').replaceChildren(); $('count').textContent = ''; await objectsHome.open(); return; }
-  setEmpty('Caricamento in corso', 'Stiamo cercando gli edifici del progetto.');
+  setEmpty('Caricamento in corso', 'Stiamo cercando i condomini del progetto.');
   const { rows: buildings } = await buildingRows(allRows, { project_id: `eq.${projectId}`, order: 'name.asc,id.asc' }, 'id,name');
   if (generation !== state.generation) return;
-  state.buildings = buildings; populate($('building'), buildings, 'Nessun edificio');
-  if (!buildings.length) { setEmpty('Nessun edificio', 'Aggiungi un edificio al progetto per consultare i consumi.'); return; }
+  state.buildings = buildings; populate($('building'), buildings, 'Nessun condominio');
+  if (!buildings.length) { setEmpty('Nessun condominio', 'Aggiungi un condominio al progetto (Impostazioni progetto › Condomini) per consultare i consumi.'); return; }
   await loadConsumption();
 }
 // One name per section, the same in the tab, the top bar, back links and the browser tab. The
@@ -249,7 +249,7 @@ function renderSummary() {
   const summary = seasonSummary(state.rows.filter(row => scope.ids.has(row.unit_id)), scope.units);
   box.replaceChildren(); box.hidden = !state.rows.length; state.summaryDrafts = null; if (!state.rows.length) return;
   const title = el('h2', 'Ultimo periodo registrato'); title.id = 'season-title';
-  box.append(title, el('p', `${scope.label || 'Tutto il complesso'}${summary ? ` · ${formatDate(summary.start)} – ${formatDate(summary.end)}` : ''}`, 'season-scope'));
+  box.append(title, el('p', `${scope.label || 'Tutto il condominio'}${summary ? ` · ${formatDate(summary.start)} – ${formatDate(summary.end)}` : ''}`, 'season-scope'));
   if (!summary) { box.append(el('p', 'Nessun consumo registrato per questa selezione.', 'season-missing')); }
   else {
     const facts = el('dl', null, 'season-facts');
@@ -319,7 +319,7 @@ function renderSelection() {
   box.replaceChildren(); box.hidden = !scope.label; if (!scope.label) return;
   const text = document.createElement('span'); text.textContent = scope.label;
   const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'chip-clear'; clear.textContent = '✕';
-  clear.setAttribute('aria-label', `Togli la selezione ${scope.label} e mostra tutto il complesso`);
+  clear.setAttribute('aria-label', `Togli la selezione ${scope.label} e mostra tutto il condominio`);
   clear.addEventListener('click', clearSelection);
   box.append(text, clear);
 }
@@ -350,7 +350,7 @@ function renderRows() {
   renderChart(rows);
   if (!rows.length) {
     if (state.rows.length) setEmpty('Nessun risultato per questi filtri', 'Cambia la selezione o mostra tutti i consumi.', { label: 'Mostra tutti', run: resetFilters });
-    else setEmpty('Nessun consumo registrato', 'I dati confermati per questo edificio compariranno qui.');
+    else setEmpty('Nessun consumo registrato', 'I dati confermati per questo condominio compariranno qui.');
     return;
   }
   const unitMap = new Map(state.units.map(unit => [unit.id, unit]));
@@ -480,6 +480,6 @@ for (const tab of ['objects', 'water', 'inventory']) $(`tab-${tab}`).addEventLis
   try { globalThis.localStorage?.setItem(`objectfinder.section.${$('project').value}`, tab); } catch { /* storage unavailable */ }
   run(loadBuildings);
 });
-$('open-buildings').addEventListener('click', () => { closeSettings(); $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; $('product-label').textContent = 'Edifici'; buildingManager.open(); });
+$('open-buildings').addEventListener('click', () => { closeSettings(); $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; $('product-label').textContent = 'Condomini'; buildingManager.open(); });
 globalThis.addEventListener?.('beforeunload', event => { if (review.hasUnsaved() || review.isBusy()) event.preventDefault(); });
 if (!validConfig()) notify('La connessione non è configurata. Contatta chi gestisce l’app.');

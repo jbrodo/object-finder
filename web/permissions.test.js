@@ -98,7 +98,7 @@ test('members: adding an account, inviting a new email and falling back to a man
     assert.ok(text(root).includes('è già membro'));
     assert.ok(!calls.some(c => c.path?.endsWith('invite_project_member')));
     email().value = ' Esiste@Example.com '; await form().events.submit({});
-    assert.ok(text(root).includes('esiste@example.com aggiunto come editor.'));
+    assert.ok(text(root).includes('esiste@example.com aggiunto come collaboratore.'));
     assert.ok(!calls.some(c => c.path?.includes('send-invite')));
     email().value = 'nuovo@example.com'; await form().events.submit({});
     assert.deepEqual(calls.find(c => c.body?.p_email === 'nuovo@example.com').body, { p_project: 'p', p_email: 'nuovo@example.com', p_role: 'editor' });
@@ -166,6 +166,6 @@ test('members without access are flagged and new accounts can get «Consulta» r
     await form.events.submit({});
     const grant = calls.find(c => c.path === '/rest/v1/project_feature_grants');
     assert.deepEqual(grant.body, [{ project_id: 'p', feature: 'water', user_id: 'u3', permission: 'view' }]);
-    assert.ok(text(root).includes('nuova@example.com aggiunto come editor, con «Consulta» sulle funzioni attive.'));
+    assert.ok(text(root).includes('nuova@example.com aggiunto come collaboratore, con «Consulta» sulle funzioni attive.'));
   } finally { delete globalThis.document; }
 });

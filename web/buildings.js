@@ -14,7 +14,7 @@ function positionField(building, address, lat, lon) {
   search.append(query, find);
   const note = make('p', 'La ricerca usa OpenStreetMap (Nominatim): viene inviato solo il testo cercato.'); note.className = 'position-note';
   const results = make('ul'); results.className = 'position-results';
-  const mapBox = make('div'); mapBox.className = 'position-map'; mapBox.setAttribute('aria-label', 'Mappa: clicca per scegliere il punto dell’edificio');
+  const mapBox = make('div'); mapBox.className = 'position-map'; mapBox.setAttribute('aria-label', 'Mappa: clicca per scegliere il punto del condominio');
   const state = make('p'); state.className = 'position-state'; state.setAttribute('aria-live', 'polite');
   const actions = make('div'); actions.className = 'position-actions';
   const here = make('button', 'Usa la mia posizione'); here.type = 'button'; here.className = 'button text';
@@ -101,8 +101,8 @@ export function createBuildings({ root, context, allRows, request, close }) {
   async function open() {
     const current = ++epoch, project = context().projectId; root.replaceChildren();
     const back = make('button', context().backLabel ?? 'Consumi d’acqua'); back.type = 'button'; back.className = 'button text review-back';
-    back.addEventListener('click', () => { if (!busy) { epoch++; close(); } }); root.append(back, make('h1', 'Edifici'));
-    root.append(make('p', 'Gli edifici servono ai consumi d’acqua. Collegarli a un luogo è facoltativo: l’analisi inventario lo indicherà accanto a quel luogo.'));
+    back.addEventListener('click', () => { if (!busy) { epoch++; close(); } }); root.append(back, make('h1', 'Condomini'));
+    root.append(make('p', 'I condomini servono ai consumi d’acqua. Collegarli a un luogo è facoltativo: l’analisi inventario lo indicherà accanto a quel luogo.'));
     const status = make('p', 'Caricamento…'); status.setAttribute('role', 'status'); root.append(status);
     try {
       const [{ rows: buildings, models }, places] = await Promise.all([
@@ -112,8 +112,8 @@ export function createBuildings({ root, context, allRows, request, close }) {
       if (current !== epoch) return;
       status.textContent = '';
       // Existing buildings first; each opens into its form, and the map loads only when opened.
-      root.append(make('h2', 'Edifici del progetto'));
-      if (!buildings.length) root.append(make('p', 'Non ci sono ancora edifici: aggiungine uno qui sotto.'));
+      root.append(make('h2', 'Condomini del progetto'));
+      if (!buildings.length) root.append(make('p', 'Non ci sono ancora condomini: aggiungine uno qui sotto.'));
       for (const building of buildings) {
         const details = make('details'); const title = make('summary', building.name); const { form, position } = formFor(building);
         if (building.address) title.append(make('span', ` · ${building.address}`));
@@ -122,7 +122,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
       }
       const adding = make('details'); adding.className = 'building-add'; adding.open = !buildings.length;
       const { form: newForm, position: newPosition } = formFor(null);
-      adding.append(make('summary', 'Aggiungi un edificio'), newForm); root.append(adding);
+      adding.append(make('summary', 'Aggiungi un condominio'), newForm); root.append(adding);
       adding.addEventListener('toggle', () => { if (adding.open) newPosition.activate(); });
       if (adding.open) newPosition.activate();
 
@@ -130,19 +130,19 @@ export function createBuildings({ root, context, allRows, request, close }) {
       // "section", the same text used for the apartments.
       function modelEditor(building) {
         const box = make('section'); box.className = 'model-editor';
-        box.append(make('h3', 'Modello del complesso'));
-        if (!models) { box.append(make('p', 'Per disegnare il complesso va applicata la migrazione 024 del database.')); return box; }
-        box.append(make('p', 'Il disegno del complesso nella pagina dei consumi: si sceglie un edificio, poi un appartamento. Ogni edificio del disegno mostra gli appartamenti della sua scala.'));
+        box.append(make('h3', 'Disegno del condominio'));
+        if (!models) { box.append(make('p', 'Per disegnare il condominio va applicata la migrazione 024 del database.')); return box; }
+        box.append(make('p', 'Il disegno del condominio nella pagina dei consumi: si sceglie una scala, poi un appartamento. Ogni scala del disegno mostra i suoi appartamenti.'));
         const preview = make('div'); preview.className = 'site-preview';
-        const label = make('label', 'Modello (JSON)'); const text = make('textarea'); text.rows = 12; text.spellcheck = false; text.className = 'model-json';
+        const label = make('label', 'Disegno (JSON)'); const text = make('textarea'); text.rows = 12; text.spellcheck = false; text.className = 'model-json';
         text.value = building.site_model ? formatSiteModel(building.site_model) : ''; label.append(text);
         const note = make('p'); note.className = 'model-note'; note.setAttribute('role', 'status');
         const actions = make('div'); actions.className = 'model-actions';
         const button = (text, className, action) => { const b = make('button', text); b.type = 'button'; b.className = `button ${className}`; b.addEventListener('click', action); actions.append(b); return b; };
         const show = () => {
-          if (!text.value.trim()) { preview.replaceChildren(); note.textContent = 'Nessun modello: parti dall’esempio e modificalo.'; return null; }
+          if (!text.value.trim()) { preview.replaceChildren(); note.textContent = 'Nessun disegno: parti dall’esempio e modificalo.'; return null; }
           try { const model = parseSiteModel(text.value); mountSiteView(preview, model, { describe: id => { const b = model.blocks.find(x => x.id === id); return b ? `${b.floors} piani${b.section ? ` · scala «${b.section}»` : ''}` : ''; } }); note.textContent = ''; return model; }
-          catch (error) { note.textContent = error instanceof SiteModelError ? `${error.message}.` : 'Modello non valido.'; return null; }
+          catch (error) { note.textContent = error instanceof SiteModelError ? `${error.message}.` : 'Disegno non valido.'; return null; }
         };
         if (!text.value) button('Parti dall’esempio', 'text', () => { text.value = formatSiteModel(EXAMPLE_MODEL); show(); });
         button('Aggiorna l’anteprima', 'text', show);
@@ -152,15 +152,15 @@ export function createBuildings({ root, context, allRows, request, close }) {
             const query = new URLSearchParams({ id: `eq.${building.id}`, project_id: `eq.${project}` });
             const result = await request(`/rest/v1/buildings?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ site_model: value }) });
             if (!Array.isArray(result) || result.length !== 1) throw new Error();
-            building.site_model = value; note.textContent = value ? 'Modello salvato.' : 'Modello rimosso.';
-          } catch { note.textContent = 'Impossibile salvare il modello. Serve il ruolo di editor o superiore.'; }
+            building.site_model = value; note.textContent = value ? 'Disegno salvato.' : 'Disegno rimosso.';
+          } catch { note.textContent = 'Impossibile salvare il disegno. Serve il ruolo di collaboratore o superiore.'; }
           finally { busy = false; }
         };
-        button('Salva modello', 'outlined', () => { const model = show(); if (model) save(model); });
-        if (building.site_model) button('Rimuovi modello', 'text danger', () => { if (globalThis.confirm('Rimuovere il modello del complesso?')) { text.value = ''; show(); save(null); } });
+        button('Salva disegno', 'outlined', () => { const model = show(); if (model) save(model); });
+        if (building.site_model) button('Rimuovi disegno', 'text danger', () => { if (globalThis.confirm('Rimuovere il disegno del condominio?')) { text.value = ''; show(); save(null); } });
         // The JSON is for whoever draws the model: behind a disclosure, open only when there is none yet.
         const advanced = make('details'); advanced.className = 'model-advanced'; advanced.open = !text.value;
-        const help = make('p', 'Misure in metri sulla pianta (x verso est, y verso sud). In ogni edificio, "section" è la scala: la stessa scritta usata per gli appartamenti. "roof": "hip" per il tetto a padiglione; in "garage" corsie, rampa e locali del piano −1.');
+        const help = make('p', 'Misure in metri sulla pianta (x verso est, y verso sud). In "blocks" ogni elemento è una scala: "section" è la stessa sigla usata per gli appartamenti. "roof": "hip" per il tetto a padiglione; in "garage" corsie, rampa e locali del piano −1.');
         help.className = 'model-help';
         advanced.append(make('summary', 'Modifica avanzata (JSON)'), help, label, actions);
         box.append(preview, note, advanced); show();
@@ -178,7 +178,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
         const lat = field('Latitudine', 'number', building?.latitude); lat.step = 'any'; lat.min = '-90'; lat.max = '90';
         const lon = field('Longitudine', 'number', building?.longitude); lon.step = 'any'; lon.min = '-180'; lon.max = '180';
         const position = positionField(building, address, lat, lon); form.append(position.element);
-        const submit = make('button', building ? 'Salva edificio' : 'Crea edificio'); submit.type = 'submit'; submit.className = 'button primary'; form.append(submit);
+        const submit = make('button', building ? 'Salva condominio' : 'Crea condominio'); submit.type = 'submit'; submit.className = 'button primary'; form.append(submit);
         form.addEventListener('submit', async event => {
           event.preventDefault(); if (busy) return;
           if (!name.value.trim() || (!!lat.value !== !!lon.value)) { status.textContent = 'Inserisci un nome e, se usi le coordinate, compilale entrambe.'; return; }
@@ -191,12 +191,12 @@ export function createBuildings({ root, context, allRows, request, close }) {
             const result = await request(building ? `/rest/v1/buildings?${query}` : '/rest/v1/buildings', { method: building ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(building ? values : { ...values, project_id: project }) });
             if (!Array.isArray(result) || result.length !== 1) throw new Error();
             await open();
-          } catch { status.textContent = 'Impossibile salvare l’edificio. Controlla i permessi e riprova.'; }
+          } catch { status.textContent = 'Impossibile salvare il condominio. Controlla i permessi e riprova.'; }
           finally { busy = false; submit.disabled = false; }
         });
         return { form, position };
       }
-    } catch { if (current === epoch) status.textContent = 'Impossibile caricare gli edifici. Torna indietro e riprova.'; }
+    } catch { if (current === epoch) status.textContent = 'Impossibile caricare i condomini. Torna indietro e riprova.'; }
   }
   return { open, isBusy: () => busy, invalidate() { epoch++; root.replaceChildren(); } };
 }

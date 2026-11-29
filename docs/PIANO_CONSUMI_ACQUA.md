@@ -370,7 +370,10 @@ non è stato verificato contro un'istanza PostgREST reale.
 - Per quanto tempo conservare foto e documenti, e chi può eliminarli?
 - Quale servizio OCR offre risultati, costi e trattamento dei dati adatti ai documenti reali?
 
-## Modello del complesso (web)
+## Disegno del condominio (web)
+
+Nell’interfaccia il record `buildings` si chiama **condominio**; nel disegno ogni elemento di `"blocks"` è una **scala**,
+collegata agli appartamenti con `"section"`.
 
 Ogni edificio può avere un modello isometrico del complesso (`buildings.site_model`, migrazione 024),
 disegnato in SVG da `web/site-model.js`: lotto, edifici estrusi dalla pianta con il numero di piani,
@@ -378,10 +381,10 @@ vialetti, rampa e autorimessa del piano −1 con le corsie sotto gli spazi tra g
 
 - Si scrive in Edifici → «Modello del complesso» come JSON (metri sulla pianta, x verso est, y verso sud),
   con anteprima; «Parti dall’esempio» inserisce un complesso fittizio da modificare.
-- Ogni edificio del modello si collega a una scala con `"section"`: la stessa scritta del campo sezione
-  degli appartamenti. Nella pagina dei consumi, un clic su un edificio mostra solo i suoi appartamenti;
+- Ogni scala del disegno si collega agli appartamenti con `"section"`: la stessa scritta del campo sezione
+  degli appartamenti. Nella pagina dei consumi, un clic su una scala mostra solo i suoi appartamenti;
   «Piano −1» mostra l’autorimessa.
-- Ogni edificio può avere `"roof": "hip"` (tetto a padiglione) o piano. Il padiglione sta su una pianta
+- Ogni scala può avere `"roof": "hip"` (tetto a padiglione) o piano. Il padiglione sta su una pianta
   rettangolare di 4 punti, oppure su `"roofBase"` (4 punti) quando la pianta ha piccoli gradini, che restano piani.
 - Le sagome più affidabili vengono dalla mappa (OpenStreetMap); la pianta dell’interrato serve per corselli e locali.
 - L’autorimessa può elencare i locali del piano −1 in `"rooms"` (`"kind"`: box, cantina o tecnico), disegnati

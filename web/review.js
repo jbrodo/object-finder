@@ -81,7 +81,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   async function open() {
     const current = ++epoch; clearUrls(); contextSnapshot = context(); draft = null; dirty.clear(); checked.clear();
-    clearRoot('Importazioni da rivedere', `Bozze di ${contextSnapshot.buildingName || 'questo edificio'}: scegline una o importa un file Excel.`); status('Caricamento delle importazioni…');
+    clearRoot('Importazioni da rivedere', `Bozze di ${contextSnapshot.buildingName || 'questo condominio'}: scegline una o importa un file Excel.`); status('Caricamento delle importazioni…');
     const importBox = canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'import') ? renderImport() : null;
     if (importBox) root.append(importBox);
     try {
@@ -94,7 +94,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       units = allUnits; status('');
       const pending = items.filter(item => !item.confirmed_at);
       if (importBox && !pending.length) importBox.open = true; // nothing to review: the import is the next step
-      if (!pending.length) { root.append(el('div', 'Nessuna importazione da rivedere per questo edificio.', 'empty')); return; }
+      if (!pending.length) { root.append(el('div', 'Nessuna importazione da rivedere per questo condominio.', 'empty')); return; }
       const list = el('ul', null, 'draft-list');
       for (const item of pending) {
         const entry = el('li'); const button = makeButton(item.source_name, () => loadDraft(item), 'draft-link');
@@ -126,7 +126,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const mayConfirm = editable && canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'edit');
     if (!editable) root.append(el('p', 'Solo chi ha creato questa bozza può modificarla o confermarla.', 'review-info'));
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
-    if (!units.length) root.append(el('p', 'Non ci sono appartamenti in questo edificio. Aggiungine uno per completare la revisione.', 'review-info'));
+    if (!units.length) root.append(el('p', 'Non ci sono appartamenti in questo condominio. Aggiungine uno per completare la revisione.', 'review-info'));
     const layout = el('div', null, 'review-layout');
     layout.append(renderDocuments(editable));
     const list = el('div', null, 'review-rows');

@@ -38,14 +38,14 @@
       <div class="section-actions">
         <button id="open-review" class="button primary" type="button" hidden>Importa e rivedi</button>
         <details id="project-settings" class="project-settings" hidden><summary class="button outlined">Impostazioni progetto</summary>
-          <div class="settings-menu"><button id="open-buildings" class="settings-item" type="button" hidden>Edifici<small>Indirizzi e posizione sulla mappa</small></button><button id="open-permissions" class="settings-item" type="button" hidden>Membri e permessi<small>Chi partecipa e cosa può fare</small></button></div>
+          <div class="settings-menu"><button id="open-buildings" class="settings-item" type="button" hidden>Condomini<small>Indirizzo, mappa e disegno delle scale</small></button><button id="open-permissions" class="settings-item" type="button" hidden>Membri e permessi<small>Chi partecipa e cosa può fare</small></button></div>
         </details>
       </div>
       </div>
       <div class="filters" aria-label="Filtri">
         <label>Progetto<select id="project"></select></label>
         <div id="water-filters" class="water-filters">
-        <label>Edificio<select id="building"></select></label>
+        <label>Condominio<select id="building"></select></label>
         <button id="more-filters" class="button text more-filters" type="button" aria-expanded="false" aria-controls="water-filters">Altri filtri</button>
         <label class="secondary-filter">Tipo di acqua<select id="kind" disabled><option value="all">Tutti</option><option value="cold">Acqua fredda (AFS)</option><option value="hot">Acqua calda (ACS)</option></select></label>
         <label class="secondary-filter">Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
@@ -57,7 +57,7 @@
       <div id="water-view">
       <div id="water-overview" class="water-overview">
       <section id="season-summary" class="season-summary" hidden aria-labelledby="season-title"></section>
-      <section id="site-view" class="site-view" hidden aria-label="Modello del complesso: scegli un edificio"></section>
+      <section id="site-view" class="site-view" hidden aria-label="Disegno del condominio: scegli una scala"></section>
       </div>
       <div class="section-heading"><div><h2>Consumi registrati</h2><p id="table-scope">Tutti i periodi, in metri cubi.</p></div><span id="count" class="count"></span></div>
       <p id="selection" class="selection-chip" role="status" aria-live="polite" hidden></p>
@@ -70,7 +70,7 @@
       </div>
       <section id="review-panel" hidden aria-label="Revisione importazioni"></section>
       <section id="permissions-panel" hidden aria-label="Membri e permessi"></section>
-      <section id="buildings-panel" hidden aria-label="Gestione edifici"></section>
+      <section id="buildings-panel" hidden aria-label="Gestione condomini"></section>
     </section>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
