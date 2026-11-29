@@ -40,9 +40,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     for (const option of options) field.add(new Option(option.label, option.value));
     field.value = value || ''; field.required = true; return field;
   }
-  function clearRoot(title, description) {
+  // One back link per view: the draft goes back to the list, the list back to the dashboard.
+  function clearRoot(title, description, back = makeButton('Indietro', leave, 'button text review-back')) {
     root.replaceChildren();
-    root.append(makeButton('Indietro', leave, 'button text review-back'));
+    root.append(back);
     root.append(el('h1', title));
     root.append(el('p', description, 'review-lead'));
     const message = el('p', '', 'review-status'); message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite'); message.setAttribute('data-review-status', ''); root.append(message);
@@ -71,7 +72,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   async function loadDraft(item) {
     const current = ++epoch; clearUrls(); draft = item; dirty.clear(); checked.clear();
-    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.');
+    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.', makeButton('Tutte le importazioni', () => {
+      if (busy) { status('Attendi il termine dell’operazione.'); return; }
+      if (!hasUnsaved() || globalThis.confirm('Ci sono modifiche non salvate. Vuoi tornare all’elenco?')) open();
+    }, 'button text review-back'));
     status('Caricamento delle righe…');
     try {
       const filters = { import_id: uuidFilter(item.id), project_id: uuidFilter(contextSnapshot.projectId), building_id: uuidFilter(contextSnapshot.buildingId) };
@@ -86,10 +90,6 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   function renderDraft() {
     const editable = draft.created_by === contextSnapshot.userId;
     const mayConfirm = editable && canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'edit');
-    root.append(makeButton('Tutte le importazioni', () => {
-      if (busy) { status('Attendi il termine dell’operazione.'); return; }
-      if (!hasUnsaved() || globalThis.confirm('Ci sono modifiche non salvate. Vuoi tornare all’elenco?')) open();
-    }, 'button text review-list-back'));
     if (!editable) root.append(el('p', 'Solo chi ha creato questa bozza può modificarla o confermarla.', 'review-info'));
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
     if (!units.length) root.append(el('p', 'Non ci sono appartamenti in questo edificio. Aggiungine uno per completare la revisione.', 'review-info'));
@@ -110,7 +110,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         const snapshot = rows.map(({ id, unit_id, kind, period_start, period_end, amount }) => ({ id, unit_id, kind, period_start, period_end, amount }));
         await request('/rest/v1/rpc/confirm_water_import_reviewed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: draft.id, p_rows: snapshot }) });
         clearUrls(); dirty.clear(); checked.clear(); clearRoot('Importazione confermata', 'I consumi sono stati registrati.');
-        root.append(makeButton('Indietro', () => { epoch++; close(); }, 'button primary'));
+        root.append(makeButton('Vai ai consumi', () => { epoch++; close(); }, 'button primary'));
       } catch { status('Impossibile confermare. Controlla duplicati, permessi o modifiche in un’altra scheda; poi ricarica la bozza e riprova.', true); }
       finally { busy = false; syncConfirm(); }
     }, 'button primary');

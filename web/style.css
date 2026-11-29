@@ -16,7 +16,7 @@ td small { display: block; color: #526571; margin-top: 3px; }
 #review-panel { max-width: 1050px; padding-top: 40px; }
 #review-panel h1 { margin: 16px 0 8px; font-size: 2rem; line-height: 1.2; overflow-wrap: anywhere; }
 .review-lead, .review-info, .draft-meta, .source-values { color: #526571; }
-.review-back, .review-list-back { padding-left: 0; }
+.review-back { padding-left: 0; }
 .review-status { min-height: 1.5em; color: #34556b; }
 .review-status.error, .review-warning { color: #8c1d18; }
 .draft-list { list-style: none; padding: 0; margin: 24px 0; border-top: 1px solid #dce4e9; }
@@ -74,10 +74,13 @@ td small { display: block; color: #526571; margin-top: 3px; }
 #permissions-panel { max-width: 1100px; padding-top: 40px; }
 #inventory-panel { max-width: 1100px; padding-top: 40px; }
 #buildings-panel { max-width: 1100px; padding-top: 40px; }
-.building-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0 32px; }
+.building-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin: 16px 0 32px; padding: 20px; background: #edf3f6; border-radius: 12px; }
 .building-form label { font-size: .875rem; font-weight: 600; }
-.building-form input, .building-form select { display: block; width: 100%; min-height: 44px; padding: 8px; margin-top: 6px; }
-.building-form button { justify-self: start; }
+.building-form input, .building-form select { display: block; width: 100%; min-height: 44px; padding: 8px 10px; margin-top: 6px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; color: #172b3a; font-weight: 400; }
+.building-form button { justify-self: start; align-self: end; }
+#buildings-panel details { background: #fff; border: 1px solid #dce4e9; border-radius: 12px; margin-bottom: 12px; }
+#buildings-panel summary { padding: 14px 18px; font-weight: 600; cursor: pointer; }
+#buildings-panel details .building-form { margin: 0 18px 18px; }
 .water-chart { margin: 0 0 24px; padding: 16px; background: #edf3f6; border-radius: 12px; }
 .water-chart h3 { margin: 0 0 12px; font-size: 1rem; }
 .chart-list { list-style: none; margin: 0; padding: 0; }
