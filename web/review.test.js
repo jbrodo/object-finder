@@ -136,3 +136,45 @@ test('an Excel file becomes a draft; a failed attempt is retried with the same i
     assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /^Bozza creata con 2 righe/);
   } finally { delete globalThis.document; delete globalThis.Option; }
 });
+
+test('a period is assigned once to every row with the same source label, keeping other checks', async () => {
+  globalThis.document = { createElement: tag => new Node(tag) };
+  globalThis.Option = class extends Node { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } };
+  globalThis.confirm = () => true;
+  try {
+    const base = { unit_id: 'u1', kind: 'cold', amount: 1, source_warnings: [] };
+    const rows = [
+      { ...base, id: 'a', source_row: 'AFS!B2', source_period_label: '23/24', period_start: null, period_end: null },
+      { ...base, id: 'b', source_row: 'AFS!B3', source_period_label: '23/24', period_start: null, period_end: null },
+      { ...base, id: 'c', source_row: 'AFS!B4', source_period_label: '', period_start: '2022-10-01', period_end: '2023-09-30' },
+    ];
+    const root = new Node('section'); const requests = [];
+    const grants = ['view', 'import', 'edit'].map(permission => ({ project_id: 'p', user_id: 'user', feature: 'water', permission }));
+    const review = createReview({ root, close() {}, context: () => ({ projectId: 'p', buildingId: 'b', userId: 'user', grants }),
+      allRows: async table => ({ water_imports: [{ id: 'd', source_name: 'consumi.xlsx', created_by: 'user', confirmed_at: null }],
+        water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: rows, water_import_documents: [] })[table],
+      request: async (path, options) => { requests.push({ path, options }); const body = JSON.parse(options.body);
+        return rows.filter(row => row.source_period_label === '23/24').map(row => ({ id: row.id, ...body })); } });
+    await review.open(); await byText(root, 'consumi.xlsx').events.click();
+    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === source));
+    const verifyOf = id => walk(rowForm(rows.find(r => r.id === id).source_row)).find(node => node.type === 'checkbox');
+    const keep = verifyOf('c'); keep.checked = true; keep.events.change();
+    const group = walk(root).find(node => node.className === 'period-group' && node.children.some(child => child.textContent === 'Sigla «23/24»'));
+    assert.ok(byText(group, '2 righe · 2 senza date'));
+    const [start, end] = walk(group).filter(node => node.type === 'date');
+    start.value = '2024-09-30'; end.value = '2023-10-01';
+    await group.events.submit({ preventDefault() {} });
+    assert.equal(requests.length, 0, 'invalid period is not sent');
+    start.value = '2023-10-01'; end.value = '2024-09-30';
+    await group.events.submit({ preventDefault() {} });
+    assert.equal(requests.length, 1);
+    const url = new URL(requests[0].path, 'http://x');
+    assert.deepEqual([url.searchParams.get('import_id'), url.searchParams.get('source_period_label'), requests[0].options.method], ['eq.d', 'eq.23/24', 'PATCH']);
+    assert.deepEqual(JSON.parse(requests[0].options.body), { period_start: '2023-10-01', period_end: '2024-09-30' });
+    assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /^Periodo assegnato a 2 righe/);
+    assert.equal(verifyOf('c').checked, true, 'check on an untouched row is kept');
+    const redrawn = rowForm('AFS!B2');
+    assert.deepEqual(walk(redrawn).filter(node => node.type === 'date').map(node => node.value), ['2023-10-01', '2024-09-30']);
+    assert.ok(byText(root, '2 righe · date assegnate'));
+  } finally { delete globalThis.document; delete globalThis.Option; delete globalThis.confirm; }
+});

@@ -225,8 +225,20 @@ dichiarare di averli controllati: a differenza di `water_stage.py`, che rifiuta 
 è esplicita e visibile. *Crea bozza* chiama `stage_water_candidates` (1–1000 righe, una transazione) e,
 se richiesto, allega il file originale. L'identificativo della bozza è generato una volta per file: se
 la risposta si perde, il nuovo tentativo usa lo stesso ID e le stesse righe e, se la bozza esiste già,
-la apre invece di duplicarla. Appartamenti e date si assegnano poi nella revisione. Il flusso è
-verificato con test automatici e in Chrome con dati simulati, non ancora contro Supabase reale.
+la apre invece di duplicarla. Appartamenti e date si assegnano poi nella revisione.
+
+**Periodi per sigla.** Nella bozza, *Assegna i periodi* raggruppa le righe per sigla originale
+(ad esempio `23/24`, oppure «Senza sigla») e mostra quante non hanno ancora date. Inizio e fine si
+inseriscono una volta per gruppo: un'unica richiesta aggiorna tutte le righe di quella sigla nella
+bozza, chiedendo conferma se alcune hanno già date diverse. Le righe aggiornate perdono il segno di
+controllo, le altre lo mantengono. Le date non vengono dedotte dalla sigla, perché l'inizio della
+stagione dipende dal documento.
+
+Il flusso Excel → bozza → periodi per sigla → conferma è stato provato con PostgREST 12 reale su
+Postgres con tutte le migrazioni (JWT di prova, `auth.uid()` come in Supabase): bozza creata, nuovo
+tentativo senza duplicati, modifica rifiutata (403) a un altro membro, aggiornamento per sigla anche
+vuota, date invertite rifiutate dal database, consumi confermati con i periodi assegnati. Storage e
+Supabase Auth non erano inclusi; manca ancora una prova sul progetto Supabase reale.
 
 Su Android, Impostazioni → Progetto → Consumi d'acqua apre la consultazione online; gli utenti con
 permesso di importazione possono aprire le bozze, correggerle e confermarle, e allegare o mostrare

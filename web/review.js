@@ -1,4 +1,4 @@
-import { canReview, reviewRow } from './review-domain.js';
+import { canReview, periodGroups, reviewRow, validPeriod } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, sheetOf, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, warningSummary, XLSX_MIME } from './xlsx-import.js';
 
@@ -94,6 +94,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
     if (!units.length) root.append(el('p', 'Non ci sono appartamenti in questo edificio. Aggiungine uno per completare la revisione.', 'review-info'));
     if (mayConfirm) renderCreateUnit();
+    if (editable && rows.length) root.append(renderPeriods());
     const layout = el('div', null, 'review-layout');
     layout.append(renderDocuments(editable));
     const list = el('div', null, 'review-rows');
@@ -250,6 +251,57 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     form.addEventListener('submit', event => { event.preventDefault(); if (submitDraft && !busy) return submitDraft(); });
     return details;
   }
+  function redrawDraft(message) {
+    clearUrls(); clearRoot(draft.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.');
+    renderDraft(); status(message);
+  }
+  function renderPeriods() {
+    const groups = periodGroups(rows);
+    const details = el('details', null, 'period-assign'); details.open = groups.some(group => group.missing > 0);
+    details.append(el('summary', 'Assegna i periodi'));
+    details.append(el('p', 'Le sigle del documento, come «23/24», non indicano date precise. Inserisci inizio e fine una volta per tutte le righe con la stessa sigla; puoi comunque correggere le singole righe.', 'review-info'));
+    for (const group of groups) {
+      const count = group.rows.length; const plural = count === 1 ? 'riga' : 'righe';
+      const form = el('form', null, 'period-group');
+      const state = group.missing ? `${group.missing} senza date` : group.mixed ? 'date diverse tra le righe' : 'date assegnate';
+      form.append(el('h3', group.label ? `Sigla «${group.label}»` : 'Senza sigla'), el('p', `${count} ${plural} · ${state}`, 'draft-meta'));
+      const start = input('date', group.start); const end = input('date', group.end);
+      const fields = el('div', null, 'period-fields'); fields.append(createField('Dal', start), createField('Al', end));
+      const apply = el('button', `Applica a ${count} ${plural}`, 'button outlined'); apply.type = 'submit'; fields.append(apply);
+      const error = el('p', '', 'inline-error'); error.setAttribute('role', 'alert');
+      form.append(fields, error);
+      form.addEventListener('submit', async event => {
+        event.preventDefault(); if (busy) return;
+        error.textContent = '';
+        if (hasUnsaved()) { error.textContent = 'Salva le righe modificate prima di assegnare un periodo.'; return; }
+        const problem = validPeriod(start.value, end.value);
+        if (problem) { error.textContent = problem; return; }
+        const replaced = group.rows.filter(row => row.period_start && row.period_end && (row.period_start !== start.value || row.period_end !== end.value)).length;
+        if (replaced && !globalThis.confirm(`${replaced} ${replaced === 1 ? 'riga ha' : 'righe hanno'} già date diverse. Sostituirle?`)) return;
+        const current = epoch; busy = true; apply.disabled = true; root._syncConfirm(); status('Assegnazione del periodo…');
+        try {
+          // One PATCH for the whole label; RLS limits it to this unconfirmed draft of its author.
+          const query = new URLSearchParams({ import_id: uuidFilter(draft.id), source_period_label: `eq.${group.label}`, select: 'id,period_start,period_end' });
+          const updated = await request(`/rest/v1/water_import_rows?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ period_start: start.value, period_end: end.value }) });
+          if (!Array.isArray(updated)) throw new Error();
+          if (current !== epoch) return;
+          const byId = new Map(updated.map(item => [item.id, item]));
+          for (const row of rows) {
+            const saved = byId.get(row.id);
+            if (saved) { row.period_start = saved.period_start; row.period_end = saved.period_end; checked.delete(row.id); }
+          }
+          busy = false;
+          if (updated.length !== count) { await loadDraft(draft); status('La bozza è cambiata in un’altra scheda: righe ricaricate. Controlla i periodi.', true); return; }
+          redrawDraft(`Periodo assegnato a ${count} ${plural}. Controlla di nuovo le righe interessate.`);
+        } catch {
+          if (current === epoch) { error.textContent = 'Impossibile assegnare il periodo. Riprova.'; status(''); }
+        } finally { if (busy) { busy = false; apply.disabled = false; root._syncConfirm?.(); } }
+      });
+      details.append(form);
+    }
+    return details;
+  }
   function renderCreateUnit() {
     const details = el('details', null, 'add-unit'); details.append(el('summary', 'Aggiungi appartamento'));
     const form = el('form', null, 'add-unit-form');
@@ -289,7 +341,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const error = el('p', '', 'inline-error'); error.setAttribute('role', 'alert'); form.append(error);
     const controls = el('div', null, 'review-row-controls');
     const save = el('button', 'Salva riga', 'button outlined'); save.type = 'submit'; save.disabled = !editable;
-    const verify = el('input'); verify.type = 'checkbox'; verify.disabled = !editable;
+    const verify = el('input'); verify.type = 'checkbox'; verify.disabled = !editable; verify.checked = checked.has(row.id);
     const verifyLabel = createField('Ho controllato questa riga ', verify); verifyLabel.className = 'verify-row';
     const remove = makeButton('Escludi riga', async () => {
       if (busy || !globalThis.confirm('Escludere definitivamente questa riga dalla bozza?')) return;
