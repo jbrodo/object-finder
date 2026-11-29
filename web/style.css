@@ -340,3 +340,13 @@ td.nowrap { white-space: nowrap; }
   .objects-bar { gap: 8px 12px; }
   .answer { font-size: 1.2rem; }
 }
+
+/* Review row: one action, its feedback beside it, the destructive action apart. */
+.review-row-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.verify-button.done { background: #1f5f8b; color: #fff; }
+.row-note { flex: 1; min-width: 10ch; margin: 0; font-size: .875rem; color: #1f5f8b; font-weight: 600; }
+.remove-row { margin-left: auto; color: #8c1d18 !important; }
+.publish-note { margin: 0 0 8px; font-size: .9375rem; color: #293f4d; }
+.publish-note.error { color: #8c1d18; font-weight: 600; }
+.publish-note:focus { outline: none; }
+.publish-note:focus-visible { outline: 3px solid #8a5a00; outline-offset: 3px; }

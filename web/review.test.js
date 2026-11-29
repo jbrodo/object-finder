@@ -42,20 +42,22 @@ test('review keeps confirmation disabled until the corrected row is saved and ch
     assert.ok(byText(root, 'foto.png'));
     const form = walk(root).find(node => node.tagName === 'form' && node.className === 'review-row');
     const confirm = byText(root, 'Conferma importazione');
-    const checkbox = walk(form).find(node => node.type === 'checkbox');
+    const verify = walk(form).find(node => node.className?.includes('verify-button'));
     const amount = walk(form).find(node => node.inputMode === 'decimal');
     assert.equal(confirm.disabled, true);
+    assert.equal(verify.textContent, 'Segna come controllata');
     amount.value = '12,6'; amount.events.input();
-    checkbox.checked = true; checkbox.events.change();
-    assert.equal(checkbox.checked, false);
+    assert.equal(verify.textContent, 'Salva e segna come controllata');
     await form.events.submit({ preventDefault() {} });
-    checkbox.checked = true; checkbox.events.change();
+    assert.equal(verify.attributes['aria-pressed'], 'true');
+    assert.ok(byText(form, 'Riga salvata e controllata.'));
     assert.equal(confirm.disabled, false);
     assert.ok(byText(root, 'Tutte le righe sono controllate.'));
     await confirm.events.click();
     assert.ok(walk(root).some(node => /Stai per pubblicare 1 riga per 1 appartamento · 01\/01\/2024 – 31\/12\/2024 · totale 12,6 m³/.test(node.textContent)));
     await byText(root, 'Pubblica i consumi').events.click();
-    assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /Controlla la connessione/);
+    const failure = walk(root).find(node => node.className === 'publish-note error');
+    assert.match(failure.textContent, /Controlla la connessione/); assert.equal(failure.attributes.role, 'alert');
     assert.equal(confirm.disabled, false);
     await confirm.events.click();
     await byText(root, 'Pubblica i consumi').events.click();
@@ -77,7 +79,7 @@ test('another member’s draft is displayed without edit or confirmation control
       request: async () => { throw new Error('unexpected mutation'); } });
     await review.open(); await byText(root, 'altra.xlsx').events.click();
     assert.equal(byText(root, 'Conferma importazione').disabled, true);
-    assert.equal(byText(root, 'Salva riga').disabled, true);
+    assert.equal(byText(root, 'Segna come controllata').disabled, true);
     assert.ok(byText(root, 'Solo chi ha creato questa bozza può modificarla o confermarla.'));
   } finally { delete globalThis.document; delete globalThis.Option; }
 });
@@ -162,8 +164,8 @@ test('a period is assigned once to every row with the same source label, keeping
         return rows.filter(row => row.source_period_label === '23/24').map(row => ({ id: row.id, ...body })); } });
     await review.open(); await byText(root, 'consumi.xlsx').events.click();
     const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === sourceRef(source)));
-    const verifyOf = id => walk(rowForm(rows.find(r => r.id === id).source_row)).find(node => node.type === 'checkbox');
-    const keep = verifyOf('c'); keep.checked = true; keep.events.change();
+    const verifyOf = id => walk(rowForm(rows.find(r => r.id === id).source_row)).find(node => node.className?.includes('verify-button'));
+    await rowForm(rows.find(r => r.id === 'c').source_row).events.submit({ preventDefault() {} });
     const group = walk(root).find(node => node.className === 'period-group' && node.children.some(child => child.textContent === 'Sigla «23/24»'));
     assert.ok(byText(group, '2 righe · 2 senza date'));
     const [start, end] = walk(group).filter(node => node.type === 'date');
@@ -177,7 +179,7 @@ test('a period is assigned once to every row with the same source label, keeping
     assert.deepEqual([url.searchParams.get('import_id'), url.searchParams.get('source_period_label'), requests[0].options.method], ['eq.d', 'eq.23/24', 'PATCH']);
     assert.deepEqual(JSON.parse(requests[0].options.body), { period_start: '2023-10-01', period_end: '2024-09-30' });
     assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /^Periodo assegnato a 2 righe/);
-    assert.equal(verifyOf('c').checked, true, 'check on an untouched row is kept');
+    assert.equal(verifyOf('c').attributes['aria-pressed'], 'true', 'check on an untouched row is kept');
     const redrawn = rowForm('AFS!B2');
     assert.deepEqual(walk(redrawn).filter(node => node.type === 'date').map(node => node.value), ['2023-10-01', '2024-09-30']);
     assert.ok(byText(root, '2 righe · date assegnate'));
@@ -213,8 +215,8 @@ test('unit labels are linked in bulk, creating missing units once and leaving to
     const zNote = walk(rowForm('AFS!B5')).find(node => node.className === 'source-note flagged');
     assert.equal(zNote.textContent, 'Nel documento: «Z» · appartamento «Z», forse un totale o un segnaposto');
     assert.equal(walk(rowForm('AFS!B5')).find(node => node.attributes?.['aria-describedby'] === zNote.id).attributes['aria-invalid'], 'true');
-    const keep = walk(rowForm('AFS!B6')).find(node => node.type === 'checkbox'); keep.checked = true; keep.events.change();
-    assert.equal(keep.checked, true);
+    await rowForm('AFS!B6').events.submit({ preventDefault() {} });
+    assert.equal(walk(rowForm('AFS!B6')).find(node => node.className?.includes('verify-button')).attributes['aria-pressed'], 'true');
     const panel = walk(root).find(node => node.className === 'unit-assign');
     assert.ok(byText(panel, '2 righe · stessa etichetta'));
     assert.ok(byText(panel, '1 riga · non esiste ancora: verrà creato'));
@@ -227,7 +229,7 @@ test('unit labels are linked in bulk, creating missing units once and leaving to
     assert.deepEqual(requests.slice(1).map(r => [new URL(r.path, 'http://x').searchParams.get('source_unit_label'), JSON.parse(r.options.body).unit_id]), [['eq.a1', 'u1'], ['eq.C3', 'new0']]);
     assert.deepEqual(rows.map(row => row.unit_id), ['u1', 'u1', 'new0', null, 'u1']);
     assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /^3 righe collegate/);
-    assert.equal(walk(rowForm('AFS!B6')).find(node => node.type === 'checkbox').checked, true, 'untouched row keeps its check');
+    assert.equal(walk(rowForm('AFS!B6')).find(node => node.className?.includes('verify-button')).attributes['aria-pressed'], 'true', 'untouched row keeps its check');
     const unitSelect = walk(rowForm('AFS!B4')).find(node => node.tagName === 'select');
     assert.equal(unitSelect.value, 'new0');
     assert.ok(byText(walk(root).find(node => node.className === 'unit-assign'), 'Nessuna modifica da applicare'));

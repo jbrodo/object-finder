@@ -141,15 +141,18 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const confirmButton = makeButton('Conferma importazione', () => {
       if (busy || dirty.size || checked.size !== rows.length || !rows.length) return;
       summary.replaceChildren(el('p', `Stai per pubblicare ${publishSummary(rows)}.`), el('p', 'Saranno visibili a chi ha il permesso «Consulta» sui consumi di questo progetto.', 'review-info'));
-      const publish = makeButton('Pubblica i consumi', publishRows, 'button primary');
+      const publish = makeButton('Pubblica i consumi', publishRows, 'button primary'); publishButton = publish;
       const cancel = makeButton('Annulla', () => { summary.hidden = true; actions.hidden = false; confirmButton.focus?.(); }, 'button text');
-      const buttons = el('div', null, 'publish-actions'); buttons.append(cancel, publish); summary.append(buttons);
+      const buttons = el('div', null, 'publish-actions'); buttons.append(cancel, publish); publishNote.textContent = ''; summary.append(publishNote, buttons);
       summary.hidden = false; actions.hidden = true; publish.focus?.();
     }, 'button primary');
     confirmButton.setAttribute('data-confirm-import', '');
+    // Publishing feedback lives in the footer, where the person is looking.
+    const publishNote = el('p', '', 'publish-note'); publishNote.tabIndex = -1; let publishButton = null;
     async function publishRows() {
       if (busy) return;
-      busy = true; syncConfirm(); status('Pubblicazione in corso…');
+      busy = true; syncConfirm(); if (publishButton) publishButton.disabled = true;
+      publishNote.className = 'publish-note'; publishNote.setAttribute('role', 'status'); publishNote.textContent = 'Pubblicazione in corso…';
       try {
         const snapshot = rows.map(({ id, unit_id, kind, period_start, period_end, amount }) => ({ id, unit_id, kind, period_start, period_end, amount }));
         await request('/rest/v1/rpc/confirm_water_import_reviewed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: draft.id, p_rows: snapshot }) });
@@ -157,8 +160,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         clearUrls(); dirty.clear(); checked.clear();
         clearRoot('Consumi pubblicati', `Hai pubblicato ${published}. Li vede chi ha il permesso «Consulta».`);
         root.append(makeButton('Vai ai consumi', () => { epoch++; close(); }, 'button primary'));
-      } catch (error) { summary.hidden = true; actions.hidden = false; status(confirmError(error), true); }
-      finally { busy = false; syncConfirm(); }
+      } catch (error) {
+        publishNote.className = 'publish-note error'; publishNote.setAttribute('role', 'alert'); publishNote.textContent = confirmError(error);
+        publishNote.focus?.();
+      } finally { busy = false; syncConfirm(); if (publishButton) publishButton.disabled = false; }
     }
     actions.append(next, confirmButton); footer.append(state, actions, summary); root.append(footer);
     function syncConfirm() {
@@ -487,9 +492,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     form.append(fields);
     const error = el('p', '', 'inline-error'); error.setAttribute('role', 'alert'); form.append(error);
     const controls = el('div', null, 'review-row-controls');
-    const save = el('button', 'Salva riga', 'button outlined'); save.type = 'submit'; save.disabled = !editable;
-    const verify = el('input'); verify.type = 'checkbox'; verify.disabled = !editable; verify.checked = checked.has(row.id);
-    const verifyLabel = createField('Ho controllato questa riga ', verify); verifyLabel.className = 'verify-row';
+    // One action per row: it saves the row if it changed, then marks it as checked. Pressing it
+    // again on a checked row withdraws the check. Feedback stays inside the row.
+    const verify = el('button', '', 'button verify-button'); verify.type = 'submit'; verify.disabled = !editable;
+    const note = el('p', '', 'row-note'); note.setAttribute('role', 'status');
     const remove = makeButton('Escludi riga', async () => {
       if (busy || !globalThis.confirm('Escludere definitivamente questa riga dalla bozza?')) return;
       busy = true; remove.disabled = true; root._syncConfirm();
@@ -501,37 +507,40 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         status('Riga esclusa.');
       } catch { error.textContent = 'Impossibile escludere la riga. Riprova.'; }
       finally { busy = false; remove.disabled = false; root._syncConfirm(); }
-    }, 'button text');
+    }, 'button text remove-row');
     remove.disabled = !editable;
-    controls.append(save, verifyLabel, remove); form.append(controls);
-    for (const [, field] of entries) field.addEventListener('input', () => { dirty.add(row.id); checked.delete(row.id); verify.checked = false; root._syncConfirm(); });
-    verify.addEventListener('change', () => {
-      if (dirty.has(row.id)) { verify.checked = false; error.textContent = 'Salva la riga prima di confermare il controllo.'; }
-      else if (verify.checked) {
-        const checkedRow = reviewRow({ unit_id: row.unit_id || '', kind: row.kind || '', period_start: row.period_start || '', period_end: row.period_end || '', amount: row.amount == null ? '' : String(row.amount) });
-        if (checkedRow.error) { verify.checked = false; error.textContent = checkedRow.error; }
-        else { checked.add(row.id); error.textContent = ''; }
-      } else checked.delete(row.id);
-      root._syncConfirm();
-    });
+    function syncVerify() {
+      const done = checked.has(row.id);
+      verify.setAttribute('aria-pressed', String(done));
+      verify.textContent = done ? 'Controllata' : dirty.has(row.id) ? 'Salva e segna come controllata' : 'Segna come controllata';
+      verify.className = done ? 'button primary verify-button done' : 'button outlined verify-button';
+    }
+    controls.append(verify, note, remove); form.append(controls); syncVerify();
+    for (const [, field] of entries) field.addEventListener('input', () => { dirty.add(row.id); checked.delete(row.id); note.textContent = ''; syncVerify(); root._syncConfirm(); });
     form.addEventListener('submit', async event => {
       event.preventDefault(); if (busy) return;
+      if (checked.has(row.id)) { checked.delete(row.id); note.textContent = 'Controllo annullato.'; syncVerify(); root._syncConfirm(); return; }
       const result = reviewRow({ unit_id: unit.value, kind: kind.value, period_start: start.value, period_end: end.value, amount: amount.value });
-      if (result.error) { error.textContent = result.error; return; }
-      busy = true; save.disabled = true; verify.disabled = true; remove.disabled = true;
-      for (const [, field] of entries) field.disabled = true;
-      root._syncConfirm(); error.textContent = '';
-      try {
-        const query = new URLSearchParams({ id: uuidFilter(row.id), import_id: uuidFilter(draft.id) });
-        const updated = await request(`/rest/v1/water_import_rows?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(result.value) });
-        if (!Array.isArray(updated) || updated.length !== 1) throw new Error();
-        Object.assign(row, result.value); dirty.delete(row.id); checked.delete(row.id); verify.checked = false; status('Riga salvata. Ora conferma di averla controllata.');
-      } catch { error.textContent = 'Impossibile salvare la riga. Controlla i dati e riprova.'; }
-      finally {
-        busy = false; save.disabled = false; verify.disabled = false; remove.disabled = false;
-        for (const [, field] of entries) field.disabled = false;
+      if (result.error) { error.textContent = result.error; note.textContent = ''; return; }
+      error.textContent = '';
+      if (dirty.has(row.id)) {
+        busy = true; verify.disabled = true; remove.disabled = true; note.textContent = 'Salvataggio…';
+        for (const [, field] of entries) field.disabled = true;
         root._syncConfirm();
-      }
+        try {
+          const query = new URLSearchParams({ id: uuidFilter(row.id), import_id: uuidFilter(draft.id) });
+          const updated = await request(`/rest/v1/water_import_rows?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(result.value) });
+          if (!Array.isArray(updated) || updated.length !== 1) throw new Error();
+          Object.assign(row, result.value); dirty.delete(row.id);
+        } catch { error.textContent = 'Impossibile salvare la riga. Controlla i dati e riprova.'; note.textContent = ''; return; }
+        finally {
+          busy = false; verify.disabled = false; remove.disabled = false;
+          for (const [, field] of entries) field.disabled = false;
+          syncVerify(); root._syncConfirm();
+        }
+        note.textContent = 'Riga salvata e controllata.';
+      } else note.textContent = 'Riga controllata.';
+      checked.add(row.id); syncVerify(); root._syncConfirm();
     });
     return form;
   }
