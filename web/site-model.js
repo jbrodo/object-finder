@@ -7,9 +7,10 @@
 //   "version": 1,
 //   "lot": [[x, y], ...],
 //   "floorHeight": 3,
-//   "blocks": [{ "id": "a", "label": "Edificio A", "section": "A", "floors": 4, "footprint": [[x, y], ...] }],
+//   "blocks": [{ "id": "a", "label": "Edificio A", "section": "A", "floors": 4, "roof": "flat" | "hip", "footprint": [[x, y], ...] }],
 //   "paths": [[[x, y], ...], ...],
-//   "garage": { "label": "Autorimessa", "outline": [[x, y], ...], "lanes": [[[x, y], ...]], "ramp": [[x, y], ...] }
+//   "garage": { "label": "Autorimessa", "outline": [[x, y], ...], "lanes": [[[x, y], ...]], "ramp": [[x, y], ...],
+//               "rooms": [{ "label": "Box 2–8", "kind": "box" | "cantina" | "tecnico", "outline": [[x, y], ...] }] }
 // }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -30,6 +31,15 @@ const polygons = (value, what) => {
   if (!Array.isArray(value) || value.length > MAX_POLYGONS) throw new SiteModelError(`${what}: al massimo ${MAX_POLYGONS} forme`);
   return value.map((item, i) => polygon(item, `${what} ${i + 1}`));
 };
+const KINDS = ['box', 'cantina', 'tecnico'];
+function rooms(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > MAX_POLYGONS * 2) throw new SiteModelError(`Locali: al massimo ${MAX_POLYGONS * 2}`);
+  return value.map((room, i) => {
+    if (!KINDS.includes(room?.kind)) throw new SiteModelError(`Locale ${i + 1}: "kind" è box, cantina o tecnico`);
+    return { label: text(room.label, 60), kind: room.kind, outline: polygon(room.outline, `Locale ${i + 1}`) };
+  });
+}
 const text = (value, max, fallback = '') => (typeof value === 'string' ? value.trim().slice(0, max) : fallback);
 
 // Checks and normalizes a model; throws SiteModelError with a sentence that names the problem.
@@ -49,13 +59,17 @@ export function parseSiteModel(input) {
     if (ids.has(id)) throw new SiteModelError(`Edificio ${i + 1}: l’id «${id}» è ripetuto`); ids.add(id);
     const floors = block?.floors;
     if (!Number.isInteger(floors) || floors < 1 || floors > 40) throw new SiteModelError(`Edificio ${i + 1}: "floors" è un numero intero da 1 a 40`);
-    return { id, label: text(block.label, 80, `Edificio ${i + 1}`) || `Edificio ${i + 1}`, section: text(block.section, 80), floors, footprint: polygon(block.footprint, `Edificio ${i + 1}`) };
+    const footprint = polygon(block.footprint, `Edificio ${i + 1}`);
+    const roof = block.roof ?? 'flat';
+    if (!['flat', 'hip'].includes(roof)) throw new SiteModelError(`Edificio ${i + 1}: "roof" è flat o hip`);
+    if (roof === 'hip' && footprint.length !== 4) throw new SiteModelError(`Edificio ${i + 1}: il tetto a padiglione richiede una pianta rettangolare di 4 punti`);
+    return { id, label: text(block.label, 80, `Edificio ${i + 1}`) || `Edificio ${i + 1}`, section: text(block.section, 80), floors, roof, footprint };
   });
   let garage = null;
   if (raw.garage != null) {
     const g = raw.garage;
     garage = { label: text(g.label, 80, 'Autorimessa') || 'Autorimessa', outline: polygon(g.outline, 'Autorimessa'),
-      lanes: polygons(g.lanes, 'Corsia'), ramp: g.ramp == null ? null : polygon(g.ramp, 'Rampa') };
+      lanes: polygons(g.lanes, 'Corsia'), ramp: g.ramp == null ? null : polygon(g.ramp, 'Rampa'), rooms: rooms(g.rooms) };
   }
   return { version: 1, floorHeight, lot: raw.lot == null ? null : polygon(raw.lot, 'Lotto'), blocks, paths: polygons(raw.paths, 'Vialetto'), garage };
 }
@@ -84,6 +98,20 @@ export function visibleWalls(footprint) {
     if (normal[0] + normal[1] > 1e-9) walls.push({ a, b, depth: (ax + ay + bx + by) / 2, light: normal[0] > normal[1] });
   }
   return walls.sort((p, q) => p.depth - q.depth);
+}
+
+// Hip roof over a rectangle: a ridge along the longer side, four sloping faces.
+export function hipRoof(footprint, rise = 2.2) {
+  const [p0, p1, p2, p3] = footprint;
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const along = len(p0, p1) >= len(p1, p2);
+  const [a0, a1, a2, a3] = along ? [p0, p1, p2, p3] : [p1, p2, p3, p0];
+  const long = len(a0, a1), short = len(a1, a2), inset = Math.min(short / 2, long / 2);
+  const ux = (a1[0] - a0[0]) / long, uy = (a1[1] - a0[1]) / long;
+  const s = mid(a3, a0), e = mid(a1, a2);
+  const r0 = [s[0] + ux * inset, s[1] + uy * inset], r1 = [e[0] - ux * inset, e[1] - uy * inset];
+  return { ridge: [r0, r1], rise, faces: [[a0, a1, r1, r0], [a1, a2, r1], [a2, a3, r0, r1], [a3, a0, r0]] };
 }
 
 const centroid = points => points.reduce(([sx, sy], [x, y]) => [sx + x / points.length, sy + y / points.length], [0, 0]);
@@ -125,6 +153,15 @@ export function renderSiteModel(container, model, { level = 'ground', selected =
     const area = svgEl('polygon', { points: pts(g.outline, -depth), class: `garage-floor${selected === 'garage' ? ' selected' : ''}` });
     svg.append(area);
     for (const lane of g.lanes) svg.append(svgEl('polygon', { points: pts(lane, -depth), class: 'garage-lane' }));
+    for (const room of g.rooms) {
+      const shape = svgEl('polygon', { points: pts(room.outline, -depth), class: `garage-room ${room.kind}` });
+      const title = svgEl('title'); title.textContent = room.label; shape.append(title); svg.append(shape);
+    }
+    for (const room of g.rooms) {
+      if (!room.label) continue;
+      const [cx, cy] = project(centroid(room.outline), -depth);
+      const label = svgEl('text', { x: cx.toFixed(1), y: (cy + .6).toFixed(1), class: 'room-label', 'text-anchor': 'middle' }); label.textContent = room.label; svg.append(label);
+    }
     if (g.ramp) svg.append(svgEl('polygon', { points: pts(g.ramp, -depth / 2), class: 'garage-ramp' }));
     // Ground level as an outline only, so the garage beneath reads through it.
     if (model.lot) svg.append(svgEl('polygon', { points: pts(model.lot, 0), class: 'lot ghost' }));
@@ -148,8 +185,20 @@ export function renderSiteModel(container, model, { level = 'ground', selected =
         group.append(svgEl('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), class: 'floor-line' }));
       }
     }
-    group.append(svgEl('polygon', { points: pts(block.footprint, top), class: 'roof' }));
-    const [cx, cy] = project(centroid(block.footprint), top);
+    let labelZ = top;
+    if (block.roof === 'hip') {
+      const roof = hipRoof(block.footprint); labelZ = top + roof.rise;
+      const ridge = new Set(roof.ridge);
+      const height = p => (ridge.has(p) ? top + roof.rise : top);
+      const [fx, fy] = toView(centroid(block.footprint));
+      const faces = roof.faces.map(face => { const [vx, vy] = toView(centroid(face)); return { face, dx: vx - fx, dy: vy - fy }; })
+        .sort((p, q) => (p.dx + p.dy) - (q.dx + q.dy));
+      for (const { face, dx, dy } of faces) {
+        const points = face.map(p => project(p, height(p)).map(n => n.toFixed(1)).join(',')).join(' ');
+        group.append(svgEl('polygon', { points, class: `roof ${dx + dy > 0 ? (dx > dy ? 'front light' : 'front') : 'back'}` }));
+      }
+    } else group.append(svgEl('polygon', { points: pts(block.footprint, top), class: 'roof' }));
+    const [cx, cy] = project(centroid(block.footprint), labelZ);
     const label = svgEl('text', { x: cx.toFixed(1), y: (cy + 1.5).toFixed(1), class: 'block-label', 'text-anchor': 'middle' }); label.textContent = block.label;
     group.append(label);
     if (!garageView) {
@@ -158,7 +207,7 @@ export function renderSiteModel(container, model, { level = 'ground', selected =
     }
     svg.append(group);
   }
-  if (garageView && model.garage) {
+  if (garageView && model.garage && !model.garage.rooms.length) {
     const [cx, cy] = project(centroid(model.garage.outline), -depth);
     const label = svgEl('text', { x: cx.toFixed(1), y: cy.toFixed(1), class: 'block-label garage-label', 'text-anchor': 'middle' }); label.textContent = model.garage.label;
     svg.append(label);

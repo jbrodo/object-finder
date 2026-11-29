@@ -498,7 +498,8 @@ h1, h2, h3 { text-wrap: balance; }
 .site-block:focus-visible .roof { stroke: #8a5a00; stroke-width: 2.5; }
 /* Piano −1: the ground reads as an outline, the garage and its lanes come forward. */
 .site-model.level-garage .lot.ghost, .site-model.level-garage .path.ghost { fill: none; stroke: #9fb0a3; stroke-width: .8; stroke-dasharray: 2 2; }
-.site-block.ghost { opacity: .22; cursor: default; }
+.site-block.ghost { opacity: .13; cursor: default; }
+.site-block.ghost .block-label { display: none; }
 .site-model .garage-floor { fill: #cfd7dc; stroke: #7d8b95; stroke-width: 1; }
 .site-model .garage-lane { fill: #8e9ba4; }
 .site-model .garage-label { fill: #172b3a; }
@@ -512,3 +513,13 @@ h1, h2, h3 { text-wrap: balance; }
 .model-actions .button.text { padding-left: 0; }
 @media (max-width: 750px) { .site-view { padding: 12px; } .site-model { max-height: 300px; } }
 #buildings-panel > details > .model-editor { margin: 0 18px 18px; }
+.site-model .garage-room { stroke: #7d8b95; stroke-width: .6; }
+.site-model .garage-room.box { fill: #e6ebee; }
+.site-model .garage-room.cantina { fill: #efe6d3; }
+.site-model .garage-room.tecnico { fill: #d9dee8; stroke-dasharray: 2 1.5; }
+.site-model .room-label { font: 500 1.9px Roboto, system-ui, sans-serif; fill: #293f4d; pointer-events: none; }
+.site-model .roof.back { fill: #bfd5c5; }
+.site-model .roof.front { fill: #cfe1d3; }
+.site-model .roof.front.light { fill: #e0ece3; }
+.site-block.selected .roof.back, .site-block.selected .roof.front { fill: #b9d8f5; }
+.site-block.selected .roof.front.light { fill: #cde5ff; }

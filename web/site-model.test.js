@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { drawOrder, EXAMPLE_MODEL, formatSiteModel, parseSiteModel, project, SiteModelError, unitsOfBlock, visibleWalls } from './site-model.js';
+import { drawOrder, EXAMPLE_MODEL, formatSiteModel, hipRoof, parseSiteModel, project, SiteModelError, unitsOfBlock, visibleWalls } from './site-model.js';
 
 test('the example model is valid and keeps its shapes', () => {
   const model = parseSiteModel(JSON.stringify(EXAMPLE_MODEL));
@@ -50,4 +50,21 @@ test('the editor shows one point per line and reads it back unchanged', () => {
   const text = formatSiteModel(EXAMPLE_MODEL);
   assert.match(text, /\[6, 4\]/);
   assert.deepEqual(parseSiteModel(text), parseSiteModel(EXAMPLE_MODEL));
+});
+
+test('basement rooms keep their kind and refuse unknown ones', () => {
+  const model = structuredClone(EXAMPLE_MODEL);
+  model.garage.rooms = [{ label: 'Box 1–4', kind: 'box', outline: [[2, 2], [10, 2], [10, 8], [2, 8]] }];
+  assert.equal(parseSiteModel(model).garage.rooms[0].kind, 'box');
+  model.garage.rooms[0].kind = 'soffitta';
+  assert.throws(() => parseSiteModel(model), /box, cantina o tecnico/);
+});
+
+test('a hip roof runs its ridge along the longer side and needs a rectangle', () => {
+  const roof = hipRoof([[0, 0], [20, 0], [20, 10], [0, 10]]);
+  assert.deepEqual(roof.ridge, [[5, 5], [15, 5]]);
+  assert.equal(roof.faces.length, 4);
+  const model = structuredClone(EXAMPLE_MODEL); model.blocks[2].roof = 'hip';
+  assert.throws(() => parseSiteModel(model), /pianta rettangolare/);
+  model.blocks[2].roof = 'cupola'; assert.throws(() => parseSiteModel(model), /flat o hip/);
 });
