@@ -435,3 +435,9 @@ h1, h2, h3 { text-wrap: balance; }
   .review-rows.compact .verify-button { min-height: 38px; padding: 6px 14px; }
 }
 .answer.unknown { font-style: italic; font-size: 1.125rem; }
+/* Phones: the bulk action spans the width without becoming a two-line pill; less air above the rows. */
+@media (max-width: 750px) {
+  .review-bulk .button { width: 100%; border-radius: 14px; }
+  .review-documents { padding-bottom: 0; }
+  .review-step .review-rows { margin-top: 16px; }
+}
