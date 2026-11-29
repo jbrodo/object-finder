@@ -28,12 +28,20 @@
     </section>
     <section id="dashboard" hidden aria-labelledby="dashboard-title">
       <div id="dashboard-main">
-      <div class="page-heading"><div><h1 id="dashboard-title">Oggetti</h1><p id="dashboard-subtitle">Dove si trovano le cose del progetto, in elenco o sulla mappa.</p></div><div><button id="open-review" class="button primary" type="button" hidden>Importa e rivedi</button> <button id="open-buildings" class="button outlined" type="button" hidden>Edifici</button> <button id="open-permissions" class="button outlined" type="button" hidden>Membri e permessi</button></div></div>
+      <div class="page-heading"><div><h1 id="dashboard-title">Oggetti</h1><p id="dashboard-subtitle">Dove si trovano le cose del progetto, in elenco o sulla mappa.</p></div></div>
+      <div class="section-bar">
       <nav id="sections" class="section-tabs" aria-label="Sezioni del progetto">
         <button id="tab-objects" class="section-tab" type="button" data-section="objects">Oggetti</button>
         <button id="tab-water" class="section-tab" type="button" data-section="water" hidden><span class="tab-long">Consumi d’acqua</span><span class="tab-short">Consumi</span></button>
         <button id="tab-inventory" class="section-tab" type="button" data-section="inventory" hidden><span class="tab-long">Analisi inventario</span><span class="tab-short">Analisi</span></button>
       </nav>
+      <div class="section-actions">
+        <button id="open-review" class="button primary" type="button" hidden>Importa e rivedi</button>
+        <details id="project-settings" class="project-settings" hidden><summary class="button outlined">Impostazioni progetto</summary>
+          <div class="settings-menu"><button id="open-buildings" class="settings-item" type="button" hidden>Edifici<small>Indirizzi e posizione sulla mappa</small></button><button id="open-permissions" class="settings-item" type="button" hidden>Membri e permessi<small>Chi partecipa e cosa può fare</small></button></div>
+        </details>
+      </div>
+      </div>
       <div class="filters" aria-label="Filtri">
         <label>Progetto<select id="project"></select></label>
         <div id="water-filters" class="water-filters">

@@ -21,7 +21,7 @@ const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('
 const objectsHome = createObjects({ root: $('objects-home'), controls: $('objects-filters'), context: () => ({ projectId: $('project').value }), allRows,
   onPage: open => $('dashboard-main').classList?.toggle('object-open', open),
   downloadPhoto: async path => new Blob([await (await storageRequest(`/storage/v1/object/authenticated/object-photos/${path.split('/').map(encodeURIComponent).join('/')}`)).arrayBuffer()]) });
-const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value }), allRows, request,
+const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value, backLabel: HEADINGS[currentMode][0] }), allRows, request,
   close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });
 let config;
 try { config = await import('./config.js'); } catch { config = null; }
@@ -141,6 +141,7 @@ async function loadBuildings() {
   // Buildings exist for water consumption only: the inventory never needs them.
   $('open-buildings').hidden = !(state.features.some(f => f.project_id === projectId && f.feature === 'water' && f.enabled)
     && state.memberships.some(m => m.project_id === projectId && ['owner', 'admin', 'editor'].includes(m.role)));
+  syncSettings();
   const water = canViewWater(state.features, state.grants, projectId, state.user.id);
   const inventoryView = state.features.some(f => f.project_id === projectId && f.feature === 'inventory_analytics' && f.enabled)
     && state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'inventory_analytics' && g.permission === 'view');
@@ -341,13 +342,18 @@ $('more-filters').addEventListener('click', () => {
   $('more-filters').setAttribute('aria-expanded', String(open)); $('water-filters').classList?.toggle('expanded', open);
 });
 $('period').addEventListener('change', () => { syncMoreFilters(); renderRows(); });
+// Project settings: one secondary entry for buildings and members, closed after a choice or a click elsewhere.
+function syncSettings() { $('project-settings').hidden = $('open-buildings').hidden && $('open-permissions').hidden; }
+const closeSettings = () => $('project-settings').removeAttribute?.('open');
+globalThis.document.addEventListener?.('click', event => { if (!$('project-settings').contains?.(event.target)) closeSettings(); });
+$('project-settings').addEventListener?.('keydown', event => { if (event.key === 'Escape') { closeSettings(); $('project-settings').querySelector?.('summary')?.focus(); } });
 $('open-review').addEventListener('click', () => { $('dashboard-main').hidden = true; $('review-panel').hidden = false; $('product-label').textContent = 'Importazioni'; review.open(); });
-$('open-permissions').addEventListener('click', () => { $('dashboard-main').hidden = true; $('permissions-panel').hidden = false; permissions.open(); $('product-label').textContent = 'Membri e permessi'; });
+$('open-permissions').addEventListener('click', () => { closeSettings(); $('dashboard-main').hidden = true; $('permissions-panel').hidden = false; permissions.open(); $('product-label').textContent = 'Membri e permessi'; });
 for (const tab of ['objects', 'water', 'inventory']) $(`tab-${tab}`).addEventListener('click', () => {
   sections.set($('project').value, tab);
   try { globalThis.localStorage?.setItem(`objectfinder.section.${$('project').value}`, tab); } catch { /* storage unavailable */ }
   run(loadBuildings);
 });
-$('open-buildings').addEventListener('click', () => { $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; $('product-label').textContent = 'Edifici'; buildingManager.open(); });
+$('open-buildings').addEventListener('click', () => { closeSettings(); $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; $('product-label').textContent = 'Edifici'; buildingManager.open(); });
 globalThis.addEventListener?.('beforeunload', event => { if (review.hasUnsaved() || review.isBusy()) event.preventDefault(); });
 if (!validConfig()) notify('La connessione non è configurata. Contatta chi gestisce l’app.');
