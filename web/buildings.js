@@ -1,5 +1,5 @@
 import { EXAMPLE_MODEL, formatSiteModel, mountSiteView, parseSiteModel, SiteModelError } from './site-model.js';
-import { createMap, formatCoords, searchAddress, validCoords } from './map.js';
+import { createMap, searchAddress, validCoords } from './map.js';
 
 const make = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
 
@@ -27,7 +27,8 @@ function positionField(building, address, lat, lon) {
   const current = () => { const a = Number(lat.value), b = Number(lon.value); return lat.value && lon.value && validCoords(a, b) ? [a, b] : null; };
   function show() {
     const point = current();
-    state.textContent = point ? `Punto scelto: ${formatCoords(...point)}` : 'Nessun punto: cerca l’indirizzo o clicca sulla mappa.';
+    // The coordinates stay under "Coordinate a mano"; here the point is described, not quoted.
+    state.textContent = point ? 'Punto sulla mappa impostato. Per spostarlo, clicca altrove sulla mappa.' : 'Nessun punto: cerca l’indirizzo o clicca sulla mappa.';
     clear.hidden = !point;
     if (!map) return;
     if (point && marker) marker.setLatLng(point);
@@ -131,7 +132,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
         const box = make('section'); box.className = 'model-editor';
         box.append(make('h3', 'Modello del complesso'));
         if (!models) { box.append(make('p', 'Per disegnare il complesso va applicata la migrazione 024 del database.')); return box; }
-        box.append(make('p', 'Edifici, piani, vialetti e autorimessa del piano −1, in metri sulla pianta (x verso est, y verso sud). Collega ogni edificio a una scala con "section": la stessa scritta usata per gli appartamenti.'));
+        box.append(make('p', 'Il disegno del complesso nella pagina dei consumi: si sceglie un edificio, poi un appartamento. Ogni edificio del disegno mostra gli appartamenti della sua scala.'));
         const preview = make('div'); preview.className = 'site-preview';
         const label = make('label', 'Modello (JSON)'); const text = make('textarea'); text.rows = 12; text.spellcheck = false; text.className = 'model-json';
         text.value = building.site_model ? formatSiteModel(building.site_model) : ''; label.append(text);
@@ -157,7 +158,12 @@ export function createBuildings({ root, context, allRows, request, close }) {
         };
         button('Salva modello', 'outlined', () => { const model = show(); if (model) save(model); });
         if (building.site_model) button('Rimuovi modello', 'text danger', () => { if (globalThis.confirm('Rimuovere il modello del complesso?')) { text.value = ''; show(); save(null); } });
-        box.append(preview, label, note, actions); show();
+        // The JSON is for whoever draws the model: behind a disclosure, open only when there is none yet.
+        const advanced = make('details'); advanced.className = 'model-advanced'; advanced.open = !text.value;
+        const help = make('p', 'Misure in metri sulla pianta (x verso est, y verso sud). In ogni edificio, "section" è la scala: la stessa scritta usata per gli appartamenti. "roof": "hip" per il tetto a padiglione; in "garage" corsie, rampa e locali del piano −1.');
+        help.className = 'model-help';
+        advanced.append(make('summary', 'Modifica avanzata (JSON)'), help, label, actions);
+        box.append(preview, note, advanced); show();
         return box;
       }
 
@@ -166,7 +172,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
         const field = (label, type, value) => { const l = make('label', label), i = make('input'); i.type = type; i.value = value ?? ''; l.append(i); form.append(l); return i; };
         const name = field('Nome', 'text', building?.name); name.required = true; name.maxLength = 120;
         const address = field('Indirizzo (facoltativo)', 'text', building?.address); address.maxLength = 500;
-        const locationLabel = make('label', 'Luogo strutturato (facoltativo)'), location = make('select');
+        const locationLabel = make('label', 'Luogo collegato (facoltativo, per l’analisi inventario)'), location = make('select');
         location.add(new Option('Nessuno', '')); for (const place of places) location.add(new Option(placeLabel(place.id, places), place.id));
         location.value = building?.place_id || ''; locationLabel.append(location); form.append(locationLabel);
         const lat = field('Latitudine', 'number', building?.latitude); lat.step = 'any'; lat.min = '-90'; lat.max = '90';

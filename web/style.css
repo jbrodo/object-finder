@@ -591,3 +591,7 @@ h1, h2, h3 { text-wrap: balance; }
 @media (min-width: 751px) {
   .section-bar:has(> #sections[hidden]) { margin-top: -84px; margin-bottom: 36px; min-height: 44px; }
 }
+
+.model-advanced { margin-top: 12px; }
+.model-advanced > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: #1f5f8b; }
+.model-help { margin: 4px 0 12px; max-width: 62ch; color: #526571; font-size: .875rem; }

@@ -81,7 +81,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   async function open() {
     const current = ++epoch; clearUrls(); contextSnapshot = context(); draft = null; dirty.clear(); checked.clear();
-    clearRoot('Importazioni da rivedere', 'Scegli una bozza dell’edificio selezionato.'); status('Caricamento delle importazioni…');
+    clearRoot('Importazioni da rivedere', `Bozze di ${contextSnapshot.buildingName || 'questo edificio'}: scegline una o importa un file Excel.`); status('Caricamento delle importazioni…');
     const importBox = canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'import') ? renderImport() : null;
     if (importBox) root.append(importBox);
     try {

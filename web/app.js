@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const WATER = 'Consumi d’acqua';
 const sections = new Map(); // project id → section chosen in this session
 const state = { sort: { key: 'period', dir: 'desc' }, token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
-const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value,
+const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value, buildingName: state.buildings.find(b => b.id === $('building').value)?.name ?? '',
   userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
     $('review-panel').hidden = true; $('dashboard-main').hidden = false; $('product-label').textContent = WATER; run(loadConsumption);
   } });
