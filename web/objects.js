@@ -166,7 +166,7 @@ export function createObjects({ root, controls, context, allRows, downloadPhoto 
   async function showObject(object) {
     const current = ++epoch; dropMap(); clearUrls();
     controls.hidden = true;
-    const back = el('button', '← Oggetti', 'button text review-back'); back.type = 'button';
+    const back = el('button', 'Oggetti', 'button text review-back'); back.type = 'button';
     back.addEventListener('click', () => { controls.hidden = false; if (view === 'map') renderMap(); else renderList(); });
     const page = el('article', null, 'object-page');
     page.append(el('h2', object.name || 'Oggetto senza nome'));

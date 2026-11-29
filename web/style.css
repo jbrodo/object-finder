@@ -1,3 +1,6 @@
+/* Roboto, self-hosted (DESIGN.md typeface): one variable file per subset serves every weight. */
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/roboto-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/roboto-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 /* Base: tokens in use are the palette of DESIGN.md (survey blue #1f5f8b, pencil slate, brass focus). */
 :root { font-family: Roboto,system-ui,sans-serif; color: #172b3a; background: #f7f9fb; font-size: 16px; line-height: 1.5; }
 * { box-sizing: border-box; }
@@ -201,9 +204,9 @@ td.nowrap { white-space: nowrap; }
   .consumption-table tr { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "unit unit amount" "kind period amount" "source source source"; column-gap: 12px; row-gap: 2px; background: #fff; border: 1px solid #dce4e9; border-radius: 12px; padding: 14px 16px; }
   .consumption-table td { display: block; padding: 0; border: 0; text-align: left; }
   .consumption-table .c-unit { grid-area: unit; font-weight: 600; color: #172b3a; }
-  .consumption-table .c-kind { grid-area: kind; color: #405665; }
+  .consumption-table .c-kind { grid-area: kind; color: #405665; font-size: .875rem; }
   .consumption-table .c-kind::after { content: " ·"; }
-  .consumption-table .c-period { grid-area: period; color: #405665; white-space: normal; }
+  .consumption-table .c-period { grid-area: period; color: #405665; white-space: nowrap; font-size: .875rem; }
   .consumption-table .c-amount { grid-area: amount; align-self: center; text-align: right; font-size: 1.5rem; font-weight: 600; color: #172b3a; white-space: nowrap; }
   .consumption-table .c-amount::after { content: " m³"; font-size: .875rem; font-weight: 400; color: #405665; }
   .consumption-table .c-source { grid-area: source; min-width: 0; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e6ecef; }
@@ -217,9 +220,7 @@ td.nowrap { white-space: nowrap; }
 /* Draft review in three steps: one bordered surface per step, only the current one open. */
 .review-step { margin: 16px 0; background: #fff; border: 1px solid #dce4e9; border-radius: 12px; }
 .review-step > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 16px 20px; cursor: pointer; list-style: none; }
-.review-step > summary::-webkit-details-marker { display: none; }
-.review-step > summary::before { content: ""; width: 8px; height: 8px; border-right: 2px solid #1f5f8b; border-bottom: 2px solid #1f5f8b; transform: rotate(-45deg); align-self: center; transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
-.review-step[open] > summary::before { transform: rotate(45deg); }
+.review-step > summary::before { align-self: center; margin: 0; }
 .review-step > summary h2 { flex: 1; margin: 0; font-size: 1.15rem; color: #172b3a; }
 .review-step .step-summary { font-size: .875rem; color: #526571; }
 .review-step.done .step-summary { color: #1f5f8b; font-weight: 600; }
@@ -227,7 +228,6 @@ td.nowrap { white-space: nowrap; }
 .review-step .review-layout { margin-top: 0; }
 .review-rows-title { font-size: 1.15rem; margin: 28px 0 8px; }
 .review-row-heading h3 { margin: 0; font-size: 1.05rem; }
-@media (prefers-reduced-motion: reduce) { .review-step > summary::before { transition: none; } }
 
 /* Confirmation footer: stays in view while the rows scroll. */
 .review-footer { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; margin: 28px -16px 0; padding: 14px 16px; background: #fff; box-shadow: 0 -6px 16px -10px rgb(23 43 58 / .3); }
@@ -349,3 +349,24 @@ td.nowrap { white-space: nowrap; }
 .publish-note.error { color: #8c1d18; font-weight: 600; }
 .publish-note:focus { outline: none; }
 .publish-note:focus-visible { outline: 3px solid #8a5a00; outline-offset: 3px; }
+
+/* One disclosure style everywhere: a drawn chevron that turns when open. */
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin: 0 12px 2px 2px; border-right: 2px solid #1f5f8b; border-bottom: 2px solid #1f5f8b; transform: rotate(-45deg); vertical-align: middle; transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
+details[open] > summary::before { transform: rotate(45deg); }
+/* One back link style: chevron, destination name, flush with the content. */
+.review-back { display: inline-flex; align-items: center; gap: 10px; padding-left: 0 !important; }
+.review-back::before { content: ""; width: 7px; height: 7px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+
+/* "Altri filtri": only on phones, where the secondary filters fold away. */
+.more-filters { display: none; }
+@media (max-width: 750px) {
+  .more-filters { display: inline-flex; justify-self: start; padding-left: 0; }
+  .water-filters:not(.expanded) .secondary-filter { display: none; }
+}
+/* Balanced line breaks for running text; a little air around the map attribution. */
+p, li, dd { text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; }
+.leaflet-container .leaflet-control-attribution { padding: 2px 6px; font-size: 11px; }

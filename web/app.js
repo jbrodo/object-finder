@@ -11,10 +11,10 @@ const sections = new Map(); // project id → section chosen in this session
 const state = { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
 const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value,
   userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
-    $('review-panel').hidden = true; $('dashboard-main').hidden = false; run(loadConsumption);
+    $('review-panel').hidden = true; $('dashboard-main').hidden = false; $('product-label').textContent = 'Consumi'; run(loadConsumption);
   } });
 const permissions = createPermissions({ root: $('permissions-panel'), request, allRows, context: () => ({ projectId: $('project').value,
-  projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', userId: state.user.id }),
+  projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', userId: state.user.id, backLabel: $('dashboard-title').textContent }),
   close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
 const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('inventory-filters'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
 const objectsHome = createObjects({ root: $('objects-home'), controls: $('objects-filters'), context: () => ({ projectId: $('project').value }), allRows,
@@ -214,8 +214,17 @@ function populateFilters() {
   populate($('unit'), [{ id: 'all', name: 'Tutti' }, ...units.map(unit => ({ id: unit.id, name: [unit.section, unit.label].filter(Boolean).join(' · ') }))], 'Tutti');
   const values = [...new Set(state.rows.map(row => `${row.period_start}/${row.period_end}`))].sort().reverse();
   populate($('period'), [{ id: 'all', name: 'Tutti' }, ...values.map(value => { const [start, end] = value.split('/'); return { id: value, name: `${formatDate(start)} – ${formatDate(end)}` }; })], 'Tutti');
+  // A resident usually looks at one apartment: the last one chosen in this building comes back.
+  let remembered = null; try { remembered = globalThis.localStorage?.getItem(`objectfinder.unit.${$('building').value}`); } catch { /* storage unavailable */ }
+  if (remembered && state.units.some(unit => unit.id === remembered)) $('unit').value = remembered;
+  syncMoreFilters();
 }
-function resetFilters() { $('kind').value = 'all'; $('unit').value = 'all'; $('period').value = 'all'; renderRows(); }
+// On phones the water type, apartment and period sit behind "Altri filtri", which counts the active ones.
+function syncMoreFilters() {
+  const active = ['kind', 'unit', 'period'].filter(id => $(id).value && $(id).value !== 'all').length;
+  $('more-filters').textContent = active ? `Altri filtri (${active} ${active === 1 ? 'attivo' : 'attivi'})` : 'Altri filtri';
+}
+function resetFilters() { $('kind').value = 'all'; $('unit').value = 'all'; $('period').value = 'all'; syncMoreFilters(); renderRows(); }
 function renderRows() {
   const rows = state.rows.filter(row => ($('kind').value === 'all' || row.kind === $('kind').value)
     && ($('unit').value === 'all' || row.unit_id === $('unit').value)
@@ -314,16 +323,23 @@ $('logout').addEventListener('click', async () => {
 });
 $('project').addEventListener('change', () => run(loadBuildings));
 $('building').addEventListener('change', () => run(loadConsumption));
-$('kind').addEventListener('change', renderRows);
-$('unit').addEventListener('change', renderRows);
-$('period').addEventListener('change', renderRows);
-$('open-review').addEventListener('click', () => { $('dashboard-main').hidden = true; $('review-panel').hidden = false; review.open(); });
-$('open-permissions').addEventListener('click', () => { $('dashboard-main').hidden = true; $('permissions-panel').hidden = false; permissions.open(); });
+$('kind').addEventListener('change', () => { syncMoreFilters(); renderRows(); });
+$('unit').addEventListener('change', () => {
+  try { globalThis.localStorage?.setItem(`objectfinder.unit.${$('building').value}`, $('unit').value); } catch { /* storage unavailable */ }
+  syncMoreFilters(); renderRows();
+});
+$('more-filters').addEventListener('click', () => {
+  const open = $('more-filters').getAttribute('aria-expanded') !== 'true';
+  $('more-filters').setAttribute('aria-expanded', String(open)); $('water-filters').classList?.toggle('expanded', open);
+});
+$('period').addEventListener('change', () => { syncMoreFilters(); renderRows(); });
+$('open-review').addEventListener('click', () => { $('dashboard-main').hidden = true; $('review-panel').hidden = false; $('product-label').textContent = 'Importazioni'; review.open(); });
+$('open-permissions').addEventListener('click', () => { $('dashboard-main').hidden = true; $('permissions-panel').hidden = false; permissions.open(); $('product-label').textContent = 'Membri e permessi'; });
 for (const tab of ['objects', 'water', 'inventory']) $(`tab-${tab}`).addEventListener('click', () => {
   sections.set($('project').value, tab);
   try { globalThis.localStorage?.setItem(`objectfinder.section.${$('project').value}`, tab); } catch { /* storage unavailable */ }
   run(loadBuildings);
 });
-$('open-buildings').addEventListener('click', () => { $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; buildingManager.open(); });
+$('open-buildings').addEventListener('click', () => { $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; $('product-label').textContent = 'Edifici'; buildingManager.open(); });
 globalThis.addEventListener?.('beforeunload', event => { if (review.hasUnsaved() || review.isBusy()) event.preventDefault(); });
 if (!validConfig()) notify('La connessione non è configurata. Contatta chi gestisce l’app.');

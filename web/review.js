@@ -50,7 +50,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     field.value = value || ''; field.required = true; return field;
   }
   // One back link per view: the draft goes back to the list, the list back to the dashboard.
-  function clearRoot(title, description, back = makeButton('Indietro', leave, 'button text review-back')) {
+  function clearRoot(title, description, back = makeButton('Consumi', leave, 'button text review-back')) {
     root.replaceChildren();
     root.append(back);
     root.append(el('h1', title));
@@ -83,7 +83,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   async function loadDraft(item) {
     const current = ++epoch; clearUrls(); draft = item; dirty.clear(); checked.clear();
-    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.', makeButton('Tutte le importazioni', () => {
+    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.', makeButton('Importazioni', () => {
       if (busy) { status('Attendi il termine dell’operazione.'); return; }
       if (!hasUnsaved() || globalThis.confirm('Ci sono modifiche non salvate. Vuoi tornare all’elenco?')) open();
     }, 'button text review-back'));

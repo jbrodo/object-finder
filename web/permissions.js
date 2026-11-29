@@ -14,7 +14,7 @@ export function createPermissions({ root, request, allRows, context, close }) {
   const button = (text, action) => { const b = node('button', text); b.type = 'button'; b.className = 'button text'; b.addEventListener('click', action); return b; };
   async function open(flash) {
     const current = ++epoch, { projectId: project, projectName, userId } = context();
-    root.replaceChildren(); root.append(button('Indietro', () => { if (!busy) { epoch++; close(); } }));
+    root.replaceChildren(); const back = button(context().backLabel ?? 'Indietro', () => { if (!busy) { epoch++; close(); } }); back.className = 'button text review-back'; root.append(back);
     root.append(node('h1', 'Membri e permessi'));
     const intro = node('p', 'Aggiungi i membri del progetto, attiva le funzioni e scegli cosa può fare ognuno. I permessi delle funzioni sono indipendenti: per consultare serve anche “Consulta”.'); intro.className = 'review-lead'; root.append(intro);
     const status = node('p', flash?.done ?? 'Caricamento dei membri…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); root.append(status);
