@@ -66,5 +66,7 @@ test('a hip roof runs its ridge along the longer side and needs a rectangle', ()
   assert.equal(roof.faces.length, 4);
   const model = structuredClone(EXAMPLE_MODEL); model.blocks[2].roof = 'hip';
   assert.throws(() => parseSiteModel(model), /pianta rettangolare/);
+  model.blocks[2].roofBase = [[6, 32], [34, 32], [34, 56], [6, 56]];
+  assert.equal(parseSiteModel(model).blocks[2].roofBase.length, 4, 'a stepped footprint takes a hip roof on its rectangle');
   model.blocks[2].roof = 'cupola'; assert.throws(() => parseSiteModel(model), /flat o hip/);
 });

@@ -381,7 +381,9 @@ vialetti, rampa e autorimessa del piano −1 con le corsie sotto gli spazi tra g
 - Ogni edificio del modello si collega a una scala con `"section"`: la stessa scritta del campo sezione
   degli appartamenti. Nella pagina dei consumi, un clic su un edificio mostra solo i suoi appartamenti;
   «Piano −1» mostra l’autorimessa.
-- Ogni edificio può avere `"roof": "hip"` (tetto a padiglione, pianta rettangolare di 4 punti) o piano.
+- Ogni edificio può avere `"roof": "hip"` (tetto a padiglione) o piano. Il padiglione sta su una pianta
+  rettangolare di 4 punti, oppure su `"roofBase"` (4 punti) quando la pianta ha piccoli gradini, che restano piani.
+- Le sagome più affidabili vengono dalla mappa (OpenStreetMap); la pianta dell’interrato serve per corselli e locali.
 - L’autorimessa può elencare i locali del piano −1 in `"rooms"` (`"kind"`: box, cantina o tecnico), disegnati
   sotto le corsie con il loro nome.
 - Senza la migrazione 024 il web funziona come prima e l’editor spiega che serve applicarla.

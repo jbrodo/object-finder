@@ -62,8 +62,11 @@ export function parseSiteModel(input) {
     const footprint = polygon(block.footprint, `Edificio ${i + 1}`);
     const roof = block.roof ?? 'flat';
     if (!['flat', 'hip'].includes(roof)) throw new SiteModelError(`Edificio ${i + 1}: "roof" è flat o hip`);
-    if (roof === 'hip' && footprint.length !== 4) throw new SiteModelError(`Edificio ${i + 1}: il tetto a padiglione richiede una pianta rettangolare di 4 punti`);
-    return { id, label: text(block.label, 80, `Edificio ${i + 1}`) || `Edificio ${i + 1}`, section: text(block.section, 80), floors, roof, footprint };
+    // A hip roof sits on a rectangle: the footprint itself, or "roofBase" when the footprint has
+    // small steps (they keep a flat roof).
+    const roofBase = block.roofBase == null ? null : polygon(block.roofBase, `Edificio ${i + 1}, base del tetto`);
+    if (roof === 'hip' && (roofBase ?? footprint).length !== 4) throw new SiteModelError(`Edificio ${i + 1}: il tetto a padiglione richiede una pianta rettangolare di 4 punti o una "roofBase" di 4 punti`);
+    return { id, label: text(block.label, 80, `Edificio ${i + 1}`) || `Edificio ${i + 1}`, section: text(block.section, 80), floors, roof, footprint, roofBase };
   });
   let garage = null;
   if (raw.garage != null) {
@@ -187,10 +190,11 @@ export function renderSiteModel(container, model, { level = 'ground', selected =
     }
     let labelZ = top;
     if (block.roof === 'hip') {
-      const roof = hipRoof(block.footprint); labelZ = top + roof.rise;
+      if (block.roofBase) group.append(svgEl('polygon', { points: pts(block.footprint, top), class: 'roof flat' }));
+      const roof = hipRoof(block.roofBase ?? block.footprint); labelZ = top + roof.rise;
       const ridge = new Set(roof.ridge);
       const height = p => (ridge.has(p) ? top + roof.rise : top);
-      const [fx, fy] = toView(centroid(block.footprint));
+      const [fx, fy] = toView(centroid(block.roofBase ?? block.footprint));
       const faces = roof.faces.map(face => { const [vx, vy] = toView(centroid(face)); return { face, dx: vx - fx, dy: vy - fy }; })
         .sort((p, q) => (p.dx + p.dy) - (q.dx + q.dy));
       for (const { face, dx, dy } of faces) {
