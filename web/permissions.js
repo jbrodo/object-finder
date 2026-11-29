@@ -53,9 +53,11 @@ export function createPermissions({ root, request, allRows, context, close }) {
         for (const name of ['Membro', ...Object.values(actions)]) { const th = node('th', name); th.scope = 'col'; tr.append(th); }
         head.append(tr); table.append(head); const body = node('tbody');
         for (const member of members) {
-          const row = node('tr'); row.append(node('td', `${member.email || 'Membro'} · ${roleLabel(member.role)}`));
+          const row = node('tr'); const who = node('td', `${member.email || 'Membro'} · ${roleLabel(member.role)}`); who.className = 'permission-member'; row.append(who);
           for (const [action, actionLabel] of Object.entries(actions)) {
-            const td = node('td'), check = node('input'); check.type = 'checkbox';
+            // The visible name is for the stacked mobile layout, where the column headers are hidden.
+            const td = node('td'), cell = node('label'), check = node('input'); check.type = 'checkbox'; cell.className = 'permission-cell';
+            const name = node('span', actionLabel); name.className = 'permission-name';
             check.setAttribute('aria-label', `${actionLabel}: ${member.email || 'membro'} · ${title}`);
             check.checked = grants.some(g => g.feature === feature && g.user_id === member.user_id && g.permission === action);
             check.addEventListener('change', async () => {
@@ -70,7 +72,7 @@ export function createPermissions({ root, request, allRows, context, close }) {
               } catch { check.checked = !check.checked; status.textContent = 'Impossibile aggiornare il permesso. Riprova.'; }
               finally { busy = false; check.disabled = false; }
             });
-            td.append(check); row.append(td);
+            cell.append(check, name); td.append(cell); row.append(td);
           }
           body.append(row);
         }

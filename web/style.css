@@ -130,3 +130,27 @@ td.nowrap { white-space: nowrap; }
 .source-cell { min-width: 240px; }
 .inventory-result .table-wrap { max-width: 640px; }
 .category-table td:last-child, .category-table th:last-child { text-align: right; width: 8rem; }
+
+/* Consumption table and permission grid on phones: rows become cards, nothing scrolls sideways. */
+.permission-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.permission-cell { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+@media (max-width: 750px) {
+  .table-wrap:has(.consumption-table), .table-wrap:has(.permission-table) { overflow: visible; background: transparent; border: 0; border-radius: 0; }
+  .consumption-table, .permission-table { min-width: 0; }
+  .consumption-table thead, .permission-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .consumption-table tbody, .permission-table tbody { display: grid; gap: 12px; }
+  .consumption-table tr { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "unit unit amount" "kind period amount" "source source source"; column-gap: 12px; row-gap: 2px; background: #fff; border: 1px solid #dce4e9; border-radius: 12px; padding: 14px 16px; }
+  .consumption-table td { display: block; padding: 0; border: 0; text-align: left; }
+  .consumption-table .c-unit { grid-area: unit; font-weight: 600; color: #172b3a; }
+  .consumption-table .c-kind { grid-area: kind; color: #405665; }
+  .consumption-table .c-kind::after { content: " ·"; }
+  .consumption-table .c-period { grid-area: period; color: #405665; white-space: normal; }
+  .consumption-table .c-amount { grid-area: amount; align-self: center; text-align: right; font-size: 1.5rem; font-weight: 600; color: #172b3a; white-space: nowrap; }
+  .consumption-table .c-amount::after { content: " m³"; font-size: .875rem; font-weight: 400; color: #405665; }
+  .consumption-table .c-source { grid-area: source; min-width: 0; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e6ecef; }
+  .permission-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; background: #fff; border: 1px solid #dce4e9; border-radius: 12px; padding: 12px 16px; }
+  .permission-table td { display: block; padding: 0; border: 0; text-align: left !important; }
+  .permission-table .permission-member { grid-column: 1 / -1; font-weight: 600; overflow-wrap: anywhere; padding-bottom: 4px; }
+  .permission-name { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .permission-cell { justify-content: flex-start; gap: 10px; width: 100%; }
+}

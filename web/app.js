@@ -223,8 +223,9 @@ function renderRows() {
   const sourceMap = new Map(state.sourceRows.map(row => [row.id, row]));
   const imports = new Map(state.imports.map(item => [item.id, item]));
   const wrap = document.createElement('div'); wrap.className = 'table-wrap';
-  wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'Tabella dei consumi, scorribile orizzontalmente');
-  const table = document.createElement('table');
+  wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'Tabella dei consumi');
+  // Below 750px the rows become cards (style.css), so the amount is never pushed off-screen.
+  const table = document.createElement('table'); table.className = 'consumption-table';
   const head = document.createElement('thead'); const heading = document.createElement('tr');
   for (const label of ['Appartamento', 'Acqua', 'Periodo', 'Consumo (m³)', 'Origine']) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; heading.append(th); }
   head.append(heading); table.append(head);
@@ -233,10 +234,9 @@ function renderRows() {
     const tr = document.createElement('tr'); const unit = unitMap.get(row.unit_id);
     const unitLabel = unit ? [unit.section, unit.label].filter(Boolean).join(' · ') : 'Unità non disponibile';
     const period = `${formatDate(row.period_start)} – ${formatDate(row.period_end)}`;
-    for (const text of [unitLabel, row.kind === 'cold' ? 'Fredda' : row.kind === 'hot' ? 'Calda' : 'Non specificata', period, formatAmount(row.amount)]) {
-      const td = document.createElement('td'); td.textContent = text; if (text === period) td.className = 'nowrap'; tr.append(td);
-    }
-    const source = document.createElement('td'); source.className = 'source-cell';
+    const cells = [[unitLabel, 'c-unit'], [row.kind === 'cold' ? 'Fredda' : row.kind === 'hot' ? 'Calda' : 'Non specificata', 'c-kind'], [period, 'c-period nowrap'], [formatAmount(row.amount), 'c-amount']];
+    for (const [text, className] of cells) { const td = document.createElement('td'); td.textContent = text; td.className = className; tr.append(td); }
+    const source = document.createElement('td'); source.className = 'source-cell c-source';
     const sourceRow = sourceMap.get(row.import_row_id); const sourceImport = sourceRow && imports.get(sourceRow.import_id);
     const title = document.createElement('span');
     title.textContent = !row.import_row_id ? 'Non registrata' : sourceImport ? sourceImport.source_name : 'Non disponibile';
@@ -247,7 +247,8 @@ function renderRows() {
     body.append(tr);
   }
   table.append(body); wrap.append(table); $('results').replaceChildren(wrap);
-  $('scroll-hint').hidden = false;
+  // The hint appears only when the table really overflows (not on wide screens, not as cards).
+  $('scroll-hint').hidden = !(wrap.scrollWidth > wrap.clientWidth);
   $('count').textContent = `${rows.length} ${rows.length === 1 ? 'voce' : 'voci'}`;
 }
 function renderChart(rows) {
