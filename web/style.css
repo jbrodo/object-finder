@@ -189,3 +189,11 @@ td.nowrap { white-space: nowrap; }
 .field-flagged { padding: 8px 10px 10px; margin: -8px -10px -10px; border-radius: 8px; background: #fff4e0; }
 .field-flagged input, .field-flagged select { border-color: #8a5a00; }
 .source-note.flagged { color: #6b4500; font-weight: 600; }
+
+/* Members and permissions: what each permission allows, warnings for members who see nothing. */
+.permission-legend { margin: -4px 0 12px; font-size: .875rem; color: #526571; max-width: 75ch; }
+.permission-status { min-height: 1.5em; margin: 8px 0 0; font-size: .875rem; color: #293f4d; }
+.member-warning { display: block; margin-top: 2px; font-size: .8125rem; font-weight: 600; color: #6b4500; }
+.member-grant { order: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-weight: 400 !important; }
+.member-grant input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: #1f5f8b; }
+@media (max-width: 750px) { .member-grant { order: 0; } }

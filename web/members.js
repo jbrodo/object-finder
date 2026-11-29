@@ -46,7 +46,7 @@ function roleSelect(selected, label) {
  * follow the member list (grants of a removed member are deleted by the foreign key cascade).
  * `fn` may return `{ done, invite }`: the reloaded panel then shows the invite message (`flash`).
  */
-export function renderMembers({ request, project, projectName, userId, members, invites, act, say, flash }) {
+export function renderMembers({ request, project, projectName, userId, members, invites, act, say, flash, enabled = [], grants = [] }) {
   const section = node('section', null, 'permission-section members');
   section.append(node('h2', 'Membri'));
   section.append(node('p', 'Il ruolo vale per tutto il progetto. Le funzioni opzionali, come i consumi d’acqua, richiedono anche i permessi più sotto.', 'review-info'));
@@ -56,6 +56,10 @@ export function renderMembers({ request, project, projectName, userId, members, 
     const item = node('li', null, 'member-row'); const who = node('div', null, 'member-who');
     who.append(node('strong', member.email || 'Membro'));
     if (member.user_id === userId) who.append(node('span', ' (tu)'));
+    // A role alone shows nothing of the optional features: flag members who cannot see any of them.
+    if (enabled.length && !grants.some(g => g.user_id === member.user_id && g.permission === 'view' && enabled.includes(g.feature))) {
+      who.append(node('span', 'Non vede ancora nessuna funzione: dagli «Consulta» qui sotto', 'member-warning'));
+    }
     item.append(who);
     if (member.role === 'owner' || member.user_id === userId) item.append(node('span', roleLabel(member.role), 'member-role'));
     else {
@@ -80,12 +84,26 @@ export function renderMembers({ request, project, projectName, userId, members, 
       return emailOutcome(null);
     } catch (error) { return emailOutcome(error); }
   }
-  async function addByEmail(email, role) {
+  async function addByEmail(email, role, grantView = false) {
     const outcome = await rpc(request, 'invite_project_member', { p_project: project, p_email: email, p_role: role });
-    if (outcome === 'added') return { done: `${email} aggiunto come ${roleLabel(role).toLowerCase()}.` };
+    if (outcome === 'added') {
+      const added = `${email} aggiunto come ${roleLabel(role).toLowerCase()}`;
+      if (!grantView || !enabled.length) return { done: `${added}.` };
+      try {
+        const list = await rpc(request, 'list_project_members', { p_project: project });
+        const member = Array.isArray(list) && list.find(m => (m.email ?? '').toLowerCase() === email);
+        if (!member) throw new Error('member not found');
+        const missing = enabled.filter(feature => !grants.some(g => g.user_id === member.user_id && g.feature === feature && g.permission === 'view'));
+        if (missing.length) {
+          await request('/rest/v1/project_feature_grants', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify(missing.map(feature => ({ project_id: project, feature, user_id: member.user_id, permission: 'view' }))) });
+        }
+        return { done: `${added}, con «Consulta» sulle funzioni attive.` };
+      } catch { return { done: `${added}. Non è stato possibile dargli «Consulta»: assegnalo qui sotto.` }; }
+    }
     if (outcome !== 'invited') throw new Error('unexpected');
     const mail = await sendEmail(email);
-    return { done: mail.sent ? 'Invito inviato.' : 'Invito creato.', invite: { email, role, mail } };
+    return { done: `${mail.sent ? 'Invito inviato.' : 'Invito creato.'} Quando entrerà nel progetto, assegnagli i permessi qui.`, invite: { email, role, mail } };
   }
 
   if (invites.length) {
@@ -114,13 +132,15 @@ export function renderMembers({ request, project, projectName, userId, members, 
   const emailLabel = node('label', 'Email'); const email = node('input'); email.type = 'email'; email.autocomplete = 'off'; email.required = true; emailLabel.append(email);
   const roleLabelNode = node('label', 'Ruolo'); const role = roleSelect('editor', 'Ruolo del nuovo membro'); roleLabelNode.append(role);
   const submit = node('button', 'Aggiungi', 'button primary'); submit.type = 'submit';
-  form.append(node('h3', 'Aggiungi un membro'), node('p', 'Se la persona non ha ancora un account, l’invito vale quando si registra con questa email e la conferma.', 'review-info'), emailLabel, roleLabelNode, submit);
+  const grantLabel = node('label', null, 'member-grant'); const grantView = node('input'); grantView.type = 'checkbox'; grantView.checked = true;
+  grantLabel.append(grantView, node('span', 'Dagli subito «Consulta» sulle funzioni attive (solo se ha già un account)'));
+  form.append(node('h3', 'Aggiungi un membro'), node('p', 'Se la persona non ha ancora un account, l’invito vale quando si registra con questa email e la conferma.', 'review-info'), emailLabel, roleLabelNode, ...(enabled.length ? [grantLabel] : []), submit);
   form.addEventListener('submit', event => {
     event.preventDefault?.();
     const address = email.value.trim().toLowerCase();
     if (!VALID_EMAIL.test(address)) return say('Scrivi un indirizzo email valido.');
     if (members.some(m => (m.email ?? '').toLowerCase() === address)) return say(`${address} è già membro: cambia il ruolo dall’elenco.`);
-    return act(() => addByEmail(address, role.value));
+    return act(() => addByEmail(address, role.value, grantView.checked));
   });
   section.append(form);
 

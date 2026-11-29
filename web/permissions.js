@@ -3,6 +3,11 @@ import { renderMembers, memberError, roleLabel } from './members.js';
 const node = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
 const labels = { water: 'Consumi acqua', inventory_analytics: 'Analisi inventario' };
 const actions = { view: 'Consulta', import: 'Importa', edit: 'Modifica', manage: 'Gestisce' };
+// Permissions each feature actually checks (RLS in migrations 018–023), with what they allow.
+export const FEATURE_ACTIONS = {
+  water: [['view', 'vede i consumi'], ['import', 'carica file Excel e crea bozze'], ['edit', 'conferma le bozze e gestisce gli appartamenti'], ['manage', 'elimina appartamenti e consumi registrati']],
+  inventory_analytics: [['view', 'vede l’analisi inventario']],
+};
 
 export function createPermissions({ root, request, allRows, context, close }) {
   let epoch = 0, busy = false;
@@ -33,50 +38,55 @@ export function createPermissions({ root, request, allRows, context, close }) {
         if (current === epoch) await open({ done: outcome?.done ?? done, invite: outcome?.invite });
       };
       const say = message => { status.textContent = message; };
-      root.append(renderMembers({ request, project, projectName, userId, members, invites, act, say, flash }));
+      const enabled = features.filter(f => f.enabled && FEATURE_ACTIONS[f.feature]).map(f => f.feature);
+      root.append(renderMembers({ request, project, projectName, userId, members, invites, act, say, flash, enabled, grants }));
       for (const [feature, title] of Object.entries(labels)) {
         const section = node('section'); section.className = 'permission-section'; section.append(node('h2', title));
+        const legend = node('p', FEATURE_ACTIONS[feature].map(([action, what]) => `${actions[action]}: ${what}`).join(' · ') + '.'); legend.className = 'permission-legend'; section.append(legend);
+        // Feedback for this section's controls stays next to them.
+        const local = node('p'); local.className = 'permission-status'; local.setAttribute('role', 'status'); local.setAttribute('aria-live', 'polite');
         const toggleLabel = node('label'); toggleLabel.className = 'permission-toggle'; const toggle = node('input'); toggle.type = 'checkbox';
         toggle.checked = features.some(f => f.feature === feature && f.enabled); toggleLabel.append(toggle, document.createTextNode(' Funzione attiva nel progetto')); section.append(toggleLabel);
         toggle.addEventListener('change', async () => {
-          if (busy) { toggle.checked = !toggle.checked; return; } busy = true; toggle.disabled = true; status.textContent = 'Salvataggio…';
+          if (busy) { toggle.checked = !toggle.checked; return; } busy = true; toggle.disabled = true; local.textContent = 'Salvataggio…';
           try {
             await request('/rest/v1/project_features?on_conflict=project_id%2Cfeature', { method: 'POST',
               headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' },
               body: JSON.stringify({ project_id: project, feature, enabled: toggle.checked }) });
-            status.textContent = 'Funzione aggiornata.';
-          } catch { toggle.checked = !toggle.checked; status.textContent = 'Impossibile aggiornare la funzione. Riprova.'; }
+            local.textContent = 'Funzione aggiornata.';
+          } catch { toggle.checked = !toggle.checked; local.textContent = 'Impossibile aggiornare la funzione. Riprova.'; }
           finally { busy = false; toggle.disabled = false; }
         });
         const tableWrap = node('div'); tableWrap.className = 'table-wrap'; const table = node('table'); table.className = 'permission-table';
         const head = node('thead'), tr = node('tr');
-        for (const name of ['Membro', ...Object.values(actions)]) { const th = node('th', name); th.scope = 'col'; tr.append(th); }
+        const featureActions = FEATURE_ACTIONS[feature].map(([action]) => [action, actions[action]]);
+        for (const name of ['Membro', ...featureActions.map(([, label]) => label)]) { const th = node('th', name); th.scope = 'col'; tr.append(th); }
         head.append(tr); table.append(head); const body = node('tbody');
         for (const member of members) {
           const row = node('tr'); const who = node('td', `${member.email || 'Membro'} · ${roleLabel(member.role)}`); who.className = 'permission-member'; row.append(who);
-          for (const [action, actionLabel] of Object.entries(actions)) {
+          for (const [action, actionLabel] of featureActions) {
             // The visible name is for the stacked mobile layout, where the column headers are hidden.
             const td = node('td'), cell = node('label'), check = node('input'); check.type = 'checkbox'; cell.className = 'permission-cell';
             const name = node('span', actionLabel); name.className = 'permission-name';
             check.setAttribute('aria-label', `${actionLabel}: ${member.email || 'membro'} · ${title}`);
             check.checked = grants.some(g => g.feature === feature && g.user_id === member.user_id && g.permission === action);
             check.addEventListener('change', async () => {
-              if (busy) { check.checked = !check.checked; return; } busy = true; check.disabled = true; status.textContent = 'Salvataggio…';
+              if (busy) { check.checked = !check.checked; return; } busy = true; check.disabled = true; local.textContent = 'Salvataggio…';
               try {
                 const filters = new URLSearchParams({ project_id: `eq.${project}`, feature: `eq.${feature}`, user_id: `eq.${member.user_id}`, permission: `eq.${action}` });
                 const response = check.checked
                   ? await request('/rest/v1/project_feature_grants', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ project_id: project, feature, user_id: member.user_id, permission: action }) })
                   : await request(`/rest/v1/project_feature_grants?${filters}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
                 if (!Array.isArray(response) || response.length !== 1) throw new Error();
-                status.textContent = 'Permesso aggiornato.';
-              } catch { check.checked = !check.checked; status.textContent = 'Impossibile aggiornare il permesso. Riprova.'; }
+                local.textContent = `${actionLabel} ${check.checked ? 'concesso a' : 'tolto a'} ${member.email || 'membro'}.`;
+              } catch { check.checked = !check.checked; local.textContent = 'Impossibile aggiornare il permesso. Riprova.'; }
               finally { busy = false; check.disabled = false; }
             });
             cell.append(check, name); td.append(cell); row.append(td);
           }
           body.append(row);
         }
-        table.append(body); tableWrap.append(table); section.append(tableWrap); root.append(section);
+        table.append(body); tableWrap.append(table); section.append(tableWrap, local); root.append(section);
       }
     } catch { if (current === epoch) status.textContent = 'Impossibile caricare i permessi. Torna indietro e riprova.'; }
   }
