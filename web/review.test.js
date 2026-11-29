@@ -50,14 +50,18 @@ test('review keeps confirmation disabled until the corrected row is saved and ch
     await form.events.submit({ preventDefault() {} });
     checkbox.checked = true; checkbox.events.change();
     assert.equal(confirm.disabled, false);
+    assert.ok(byText(root, 'Tutte le righe sono controllate.'));
     await confirm.events.click();
-    assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /Impossibile confermare/);
+    assert.ok(walk(root).some(node => /Stai per pubblicare 1 riga per 1 appartamento · 01\/01\/2024 – 31\/12\/2024 · totale 12,6 m³/.test(node.textContent)));
+    await byText(root, 'Pubblica i consumi').events.click();
+    assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /Controlla la connessione/);
     assert.equal(confirm.disabled, false);
     await confirm.events.click();
+    await byText(root, 'Pubblica i consumi').events.click();
     assert.equal(requests[0].options.method, 'PATCH');
     const confirmation = JSON.parse(requests[1].options.body);
     assert.equal(confirmation.p_rows[0].amount, '12.6');
-    assert.ok(byText(root, 'Importazione confermata'));
+    assert.ok(byText(root, 'Consumi pubblicati'));
   } finally { delete globalThis.document; delete globalThis.Option; delete globalThis.confirm; }
 });
 

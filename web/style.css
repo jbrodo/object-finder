@@ -112,7 +112,7 @@ td small { display: block; color: #526571; margin-top: 3px; }
   .building-form { grid-template-columns: 1fr; }
   .member-form { grid-template-columns: 1fr; }
   .review-fields, .add-unit-form, .unit-group { grid-template-columns: 1fr; }
-  .review-footer, .draft-list li, .page-heading { align-items: flex-start; flex-direction: column; }
+  .draft-list li, .page-heading { align-items: flex-start; flex-direction: column; }
 }
 .water-filters { display: contents; }
 .inventory-home { margin-top: 32px; }
@@ -168,3 +168,18 @@ td.nowrap { white-space: nowrap; }
 .review-rows-title { font-size: 1.15rem; margin: 28px 0 8px; }
 .review-row-heading h3 { margin: 0; font-size: 1.05rem; }
 @media (prefers-reduced-motion: reduce) { .review-step > summary::before { transition: none; } }
+
+/* Confirmation footer: stays in view while the rows scroll. */
+.review-footer { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; margin: 28px -16px 0; padding: 14px 16px; background: #fff; box-shadow: 0 -6px 16px -10px rgb(23 43 58 / .3); }
+.review-progress { margin: 0; font-size: .9375rem; color: #293f4d; }
+.review-footer-actions, .publish-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.publish-summary { flex: 1 1 100%; }
+.publish-summary p { margin: 0 0 6px; }
+.publish-actions { justify-content: flex-end; margin-top: 10px; }
+@media (max-width: 750px) {
+  .review-footer { gap: 6px 12px; padding: 10px 16px; }
+  .review-progress { flex: 1 1 100%; font-size: .8125rem; line-height: 1.35; }
+  .review-footer-actions { flex: 1 1 100%; justify-content: space-between; flex-wrap: nowrap; }
+  .review-footer-actions .button { white-space: nowrap; padding-left: 14px; padding-right: 14px; }
+  .review-footer-actions .button.text { padding-left: 0; }
+}

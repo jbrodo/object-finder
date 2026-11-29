@@ -78,3 +78,42 @@ export function unitChanges(groups, selection) {
   }
   return changes;
 }
+
+const formatM3 = value => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3 }).format(value);
+const formatDay = value => value ? value.split('-').reverse().join('/') : '';
+
+// What a confirmation publishes: shown before confirming and again as the receipt.
+export function publishSummary(rows) {
+  const units = new Set(rows.map(row => row.unit_id).filter(Boolean)).size;
+  const total = kind => rows.filter(row => !kind || row.kind === kind).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const starts = rows.map(row => row.period_start).filter(Boolean).sort(), ends = rows.map(row => row.period_end).filter(Boolean).sort();
+  const period = starts.length ? `${formatDay(starts[0])} – ${formatDay(ends.at(-1))}` : '';
+  const parts = [`${rows.length} ${rows.length === 1 ? 'riga' : 'righe'} per ${units} ${units === 1 ? 'appartamento' : 'appartamenti'}`];
+  if (period) parts.push(period);
+  const split = ['cold', 'hot'].filter(kind => rows.some(row => row.kind === kind)).map(kind => `${kind === 'cold' ? 'fredda' : 'calda'} ${formatM3(total(kind))}`);
+  parts.push(`totale ${formatM3(total())} m³${split.length > 1 ? ` (${split.join(' · ')})` : ''}`);
+  return parts.join(' · ');
+}
+
+// What still blocks the confirmation, in the order the user should fix it.
+export function reviewProgress(rows, { checked, dirty }) {
+  const done = rows.filter(row => checked.has(row.id)).length;
+  const parts = [`${done} di ${rows.length} ${rows.length === 1 ? 'riga controllata' : 'righe controllate'}`];
+  const count = (n, one, many) => n ? `${n} ${n === 1 ? one : many}` : null;
+  parts.push(count(rows.filter(row => dirty.has(row.id)).length, 'da salvare', 'da salvare'));
+  parts.push(count(rows.filter(row => !row.unit_id).length, 'senza appartamento', 'senza appartamento'));
+  parts.push(count(rows.filter(row => validPeriod(row.period_start || '', row.period_end || '')).length, 'senza date valide', 'senza date valide'));
+  const next = rows.find(row => dirty.has(row.id) || !checked.has(row.id));
+  return { text: parts.filter(Boolean).join(' · '), next: next?.id ?? null, complete: rows.length > 0 && done === rows.length && !dirty.size };
+}
+
+// Server refusals of confirm_water_import_reviewed (migrations 020, 022), as a cause and a remedy.
+export function confirmError(error) {
+  switch (error?.code) {
+    case '40001': return 'La bozza è cambiata dopo il tuo controllo, forse in un’altra scheda. Ricarica la bozza e controlla di nuovo le righe.';
+    case '23505': return 'Esistono già consumi per lo stesso appartamento, tipo di acqua e periodo. Correggi o escludi le righe doppie.';
+    case '42501': return 'Non puoi più confermare questa bozza: serve il permesso di modifica dei consumi. Chiedi a un amministratore.';
+    case '23514': return 'Alcune righe sono incomplete oppure la bozza è già stata confermata. Ricarica la bozza.';
+    default: return 'Impossibile confermare. Controlla la connessione e riprova.';
+  }
+}

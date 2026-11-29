@@ -1,4 +1,4 @@
-import { canReview, NEW_UNIT, periodGroups, reviewRow, unitChanges, unitGroups, validPeriod } from './review-domain.js';
+import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, sheetOf, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, warningSummary, XLSX_MIME } from './xlsx-import.js';
 
@@ -97,9 +97,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     layout.append(renderDocuments(editable));
     const list = el('div', null, 'review-rows');
     if (!rows.length) list.append(el('p', 'Questa bozza non contiene righe. Non può essere confermata.', 'empty'));
-    for (const row of rows) list.append(renderRow(row, editable));
+    const rowForms = new Map();
+    for (const row of rows) { const form = renderRow(row, editable); rowForms.set(row.id, form); list.append(form); }
     layout.append(list);
-    const progress = el('span', '', 'step-summary');
+    const progress = el('span', '', 'step-summary'); let reviewStep = null;
     if (editable && rows.length) {
       // Three steps in the order the work is done; only the first unfinished one is open.
       const noUnit = rows.filter(row => !row.unit_id).length;
@@ -111,30 +112,52 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         step(2, 'Periodi', noDates ? lines(noDates, 'senza date') : 'Tutte le righe hanno le date', !noDates, renderPeriods()),
         step(3, 'Controlla le righe', progress, false, layout),
       ];
-      const current = steps.find(item => !item._done) ?? steps[2]; current.open = true;
+      const current = steps.find(item => !item._done) ?? steps[2]; current.open = true; reviewStep = steps[2];
       root.append(...steps);
     } else {
       if (mayConfirm) root.append(renderCreateUnit());
       root.append(el('h2', 'Righe della bozza', 'review-rows-title'), layout);
     }
+    // Sticky footer: what still blocks the confirmation, a jump to the next row, then a summary
+    // of what will be published before anything is sent.
     const footer = el('div', null, 'review-footer');
-    const help = el('p', 'Salva le modifiche e conferma di aver controllato ogni riga.', 'review-info');
-    const confirmButton = makeButton('Conferma importazione', async () => {
+    const state = el('p', '', 'review-progress'); state.setAttribute('aria-live', 'polite');
+    const next = makeButton('Prossima riga', () => {
+      const { next: id } = reviewProgress(rows, { checked, dirty }); const form = id && rowForms.get(id); if (!form) return;
+      if (reviewStep) reviewStep.open = true;
+      form.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); form.querySelector?.('input[type="checkbox"]')?.focus({ preventScroll: true });
+    }, 'button text');
+    const actions = el('div', null, 'review-footer-actions');
+    const summary = el('div', null, 'publish-summary'); summary.hidden = true;
+    const confirmButton = makeButton('Conferma importazione', () => {
       if (busy || dirty.size || checked.size !== rows.length || !rows.length) return;
-      busy = true; syncConfirm(); status('Conferma in corso…');
+      summary.replaceChildren(el('p', `Stai per pubblicare ${publishSummary(rows)}.`), el('p', 'Saranno visibili a chi ha il permesso «Consulta» sui consumi di questo progetto.', 'review-info'));
+      const publish = makeButton('Pubblica i consumi', publishRows, 'button primary');
+      const cancel = makeButton('Annulla', () => { summary.hidden = true; actions.hidden = false; confirmButton.focus?.(); }, 'button text');
+      const buttons = el('div', null, 'publish-actions'); buttons.append(cancel, publish); summary.append(buttons);
+      summary.hidden = false; actions.hidden = true; publish.focus?.();
+    }, 'button primary');
+    confirmButton.setAttribute('data-confirm-import', '');
+    async function publishRows() {
+      if (busy) return;
+      busy = true; syncConfirm(); status('Pubblicazione in corso…');
       try {
         const snapshot = rows.map(({ id, unit_id, kind, period_start, period_end, amount }) => ({ id, unit_id, kind, period_start, period_end, amount }));
         await request('/rest/v1/rpc/confirm_water_import_reviewed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: draft.id, p_rows: snapshot }) });
-        clearUrls(); dirty.clear(); checked.clear(); clearRoot('Importazione confermata', 'I consumi sono stati registrati.');
+        const published = publishSummary(rows);
+        clearUrls(); dirty.clear(); checked.clear();
+        clearRoot('Consumi pubblicati', `Hai pubblicato ${published}. Li vede chi ha il permesso «Consulta».`);
         root.append(makeButton('Vai ai consumi', () => { epoch++; close(); }, 'button primary'));
-      } catch { status('Impossibile confermare. Controlla duplicati, permessi o modifiche in un’altra scheda; poi ricarica la bozza e riprova.', true); }
+      } catch (error) { summary.hidden = true; actions.hidden = false; status(confirmError(error), true); }
       finally { busy = false; syncConfirm(); }
-    }, 'button primary');
-    confirmButton.setAttribute('data-confirm-import', '');
-    footer.append(help, confirmButton); root.append(footer);
+    }
+    actions.append(next, confirmButton); footer.append(state, actions, summary); root.append(footer);
     function syncConfirm() {
-      confirmButton.disabled = !mayConfirm || busy || !rows.length || dirty.size > 0 || checked.size !== rows.length;
+      const info = reviewProgress(rows, { checked, dirty });
+      confirmButton.disabled = !mayConfirm || busy || !info.complete;
       progress.textContent = `${checked.size} di ${rows.length} ${rows.length === 1 ? 'riga controllata' : 'righe controllate'}`;
+      state.textContent = !rows.length ? 'Questa bozza non contiene righe.' : info.complete ? 'Tutte le righe sono controllate.' : info.text;
+      next.hidden = !info.next || info.complete;
     }
     root._syncConfirm = syncConfirm; syncConfirm();
   }
