@@ -71,7 +71,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     assert.ok(findText(elements.results).includes('12,5'));
     assert.ok(findText(elements.results).includes('A1'));
     assert.ok(findText(elements.results).includes('prospetto.xlsx'));
-    assert.ok(findText(elements.results).includes('Foglio 1!E2'));
+    assert.ok(findText(elements.results).includes('Foglio «Foglio 1» · cella E2'));
     elements.unit.value = 'unit'; elements.unit.events.change();
     assert.ok(findText(elements['water-chart']).includes('12,5 m³'));
     elements.kind.value = 'hot'; elements.kind.events.change();

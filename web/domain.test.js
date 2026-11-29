@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { canViewWater, formatAmount, formatDate, isPublicKey } from './domain.js';
+import { sourceRef } from './domain.js';
 
 test('water access requires enabled feature and an explicit user grant', () => {
   const features = [{ project_id: 'p', feature: 'water', enabled: true }];
@@ -17,4 +18,10 @@ test('configuration rejects secret and service role keys', () => {
 test('data display preserves missing values and Italian formatting', () => {
   assert.equal(formatAmount(null), '—'); assert.equal(formatAmount('12.5'), '12,5');
   assert.equal(formatDate('2024-12-31'), '31/12/2024'); assert.equal(formatDate(null), '—');
+});
+
+test('sheet references are written for people', () => {
+  assert.equal(sourceRef('25-26 - AFS!F2'), 'Foglio «25-26 - AFS» · cella F2');
+  assert.equal(sourceRef('pagina 1 · riga 3'), 'pagina 1 · riga 3');
+  assert.equal(sourceRef(null), '');
 });

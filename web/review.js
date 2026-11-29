@@ -1,6 +1,7 @@
-import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod } from './review-domain.js';
+import { sourceRef } from './domain.js';
+import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod, WARNING_FIELDS } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, sheetOf, XlsxError } from './xlsx.js';
-import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, warningSummary, XLSX_MIME } from './xlsx-import.js';
+import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, WARNING_LABELS, warningSummary, XLSX_MIME } from './xlsx-import.js';
 
 const el = (tag, text, className) => {
   const node = document.createElement(tag);
@@ -448,17 +449,32 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   function renderRow(row, editable) {
     const form = el('form', null, 'review-row');
-    const head = el('div', null, 'review-row-heading'); head.append(el('h3', row.source_row || 'Riga importata'));
-    const source = el('p', `Estratto: appartamento ${row.source_unit_label || 'non rilevato'} · periodo ${row.source_period_label || 'non rilevato'} · valore ${row.source_amount || 'non rilevato'}`, 'source-values');
-    form.append(head, source);
-    if (Array.isArray(row.source_warnings) && row.source_warnings.length) form.append(el('p', 'Questa riga contiene valori da verificare con particolare attenzione.', 'review-warning'));
+    const head = el('div', null, 'review-row-heading'); head.append(el('h3', sourceRef(row.source_row) || 'Riga importata'));
+    form.append(head);
+    // Each field shows what the document says next to the value being confirmed; a field with an
+    // extraction warning is highlighted and names the reason.
+    const warnings = Array.isArray(row.source_warnings) ? row.source_warnings : [];
+    const flagged = field => warnings.filter(code => WARNING_FIELDS[code] === field).map(code => WARNING_LABELS[code] ?? code);
     const fields = el('div', null, 'review-fields');
     const unit = select([{ value: '', label: 'Seleziona' }, ...units.map(u => ({ value: u.id, label: [u.section, u.label].filter(Boolean).join(' · ') }))], row.unit_id);
     const kind = select([{ value: '', label: 'Seleziona' }, { value: 'cold', label: 'Acqua fredda' }, { value: 'hot', label: 'Acqua calda' }], row.kind);
     const start = input('date', row.period_start); const end = input('date', row.period_end);
-    const amount = input('text', row.amount == null ? '' : String(row.amount)); amount.inputMode = 'decimal';
+    const amount = input('text', row.amount == null ? '' : String(row.amount).replace('.', ',')); amount.inputMode = 'decimal';
     const entries = [['Appartamento', unit], ['Tipo di acqua', kind], ['Dal', start], ['Al', end], ['Consumo (m³)', amount]];
-    for (const [label, field] of entries) { field.disabled = !editable; fields.append(createField(label, field)); }
+    const sources = new Map([
+      [unit, ['unit', row.source_unit_label]], [start, ['period', row.source_period_label]], [amount, ['amount', row.source_amount]],
+    ]);
+    for (const [label, field] of entries) {
+      field.disabled = !editable; const wrapper = createField(label, field);
+      const [key, original] = sources.get(field) ?? [];
+      if (key) {
+        const reasons = flagged(key); const id = `src-${row.id}-${key}`;
+        const note = el('small', `Nel documento: ${original ? `«${original}»` : 'non rilevato'}${reasons.length ? ` · ${reasons.join('; ')}` : ''}`, reasons.length ? 'source-note flagged' : 'source-note');
+        note.id = id; field.setAttribute('aria-describedby', id); if (reasons.length) { wrapper.className = 'field-flagged'; field.setAttribute('aria-invalid', 'true'); }
+        wrapper.append(note);
+      }
+      fields.append(wrapper);
+    }
     form.append(fields);
     const error = el('p', '', 'inline-error'); error.setAttribute('role', 'alert'); form.append(error);
     const controls = el('div', null, 'review-row-controls');

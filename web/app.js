@@ -1,4 +1,4 @@
-import { canViewWater, formatAmount, formatDate, isPublicKey } from './domain.js';
+import { canViewWater, formatAmount, formatDate, isPublicKey, sourceRef } from './domain.js';
 import { createReview } from './review.js';
 import { canReview } from './review-domain.js';
 import { createPermissions } from './permissions.js';
@@ -241,7 +241,7 @@ function renderRows() {
     const title = document.createElement('span');
     title.textContent = !row.import_row_id ? 'Non registrata' : sourceImport ? sourceImport.source_name : 'Non disponibile';
     source.append(title);
-    if (sourceImport && sourceRow) { const detail = document.createElement('small'); detail.textContent = sourceRow.source_row; source.append(detail); }
+    if (sourceImport && sourceRow) { const detail = document.createElement('small'); detail.textContent = sourceRef(sourceRow.source_row); source.append(detail); }
     if (row.updated_at) { const updated = document.createElement('small'); updated.textContent = `Aggiornato il ${formatDate(row.updated_at.slice(0, 10))}`; source.append(updated); }
     tr.append(source);
     body.append(tr);

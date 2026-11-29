@@ -117,3 +117,9 @@ export function confirmError(error) {
     default: return 'Impossibile confermare. Controlla la connessione e riprova.';
   }
 }
+
+// Which field each extraction warning concerns, so the row can point at it.
+export const WARNING_FIELDS = {
+  meter_reading_not_consumption: 'amount', invalid_or_missing_amount: 'amount', formula_cached_value: 'amount',
+  possible_aggregate_or_placeholder: 'unit', missing_period: 'period',
+};

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createReview } from './review.js';
+import { sourceRef } from './domain.js';
 
 class Node {
   constructor(tag = '') { this.tagName = tag; this.children = []; this.events = {}; this.attributes = {}; this.value = ''; this.textContent = ''; this.checked = false; this.disabled = false; }
@@ -160,7 +161,7 @@ test('a period is assigned once to every row with the same source label, keeping
       request: async (path, options) => { requests.push({ path, options }); const body = JSON.parse(options.body);
         return rows.filter(row => row.source_period_label === '23/24').map(row => ({ id: row.id, ...body })); } });
     await review.open(); await byText(root, 'consumi.xlsx').events.click();
-    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === source));
+    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === sourceRef(source)));
     const verifyOf = id => walk(rowForm(rows.find(r => r.id === id).source_row)).find(node => node.type === 'checkbox');
     const keep = verifyOf('c'); keep.checked = true; keep.events.change();
     const group = walk(root).find(node => node.className === 'period-group' && node.children.some(child => child.textContent === 'Sigla «23/24»'));
@@ -208,7 +209,10 @@ test('unit labels are linked in bulk, creating missing units once and leaving to
         return rows.filter(row => row.source_unit_label === label).map(row => ({ id: row.id, unit_id: body.unit_id }));
       } });
     await review.open(); await byText(root, 'consumi.xlsx').events.click();
-    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === source));
+    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === sourceRef(source)));
+    const zNote = walk(rowForm('AFS!B5')).find(node => node.className === 'source-note flagged');
+    assert.equal(zNote.textContent, 'Nel documento: «Z» · appartamento «Z», forse un totale o un segnaposto');
+    assert.equal(walk(rowForm('AFS!B5')).find(node => node.attributes?.['aria-describedby'] === zNote.id).attributes['aria-invalid'], 'true');
     const keep = walk(rowForm('AFS!B6')).find(node => node.type === 'checkbox'); keep.checked = true; keep.events.change();
     assert.equal(keep.checked, true);
     const panel = walk(root).find(node => node.className === 'unit-assign');

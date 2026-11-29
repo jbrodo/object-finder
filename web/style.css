@@ -183,3 +183,9 @@ td.nowrap { white-space: nowrap; }
   .review-footer-actions .button { white-space: nowrap; padding-left: 14px; padding-right: 14px; }
   .review-footer-actions .button.text { padding-left: 0; }
 }
+
+/* Review rows: what the document says sits under each field; a flagged field names its reason. */
+.source-note { display: block; margin-top: 4px; font-size: .8125rem; font-weight: 400; color: #526571; }
+.field-flagged { padding: 8px 10px 10px; margin: -8px -10px -10px; border-radius: 8px; background: #fff4e0; }
+.field-flagged input, .field-flagged select { border-color: #8a5a00; }
+.source-note.flagged { color: #6b4500; font-weight: 600; }
