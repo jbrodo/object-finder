@@ -19,14 +19,14 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 15));
 test('sign in, load authorized consumption, sign out and deny unauthorized project', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'objectfinder-web-test-'));
   try {
-    for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'inventory-analytics.js', 'buildings.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
+    for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'members.js', 'inventory-analytics.js', 'buildings.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
     await writeFile(join(dir, 'config.js'), "export const supabaseUrl='https://test.supabase.co'; export const supabaseAnonKey='public-key';");
     const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'inventory-panel', 'open-inventory', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements.kind.value = 'all'; elements.email.value = 'test@example.com'; elements.password.value = 'password';
     globalThis.document = { getElementById: id => elements[id], createElement: () => new Element() };
     globalThis.Option = class { constructor(name, value) { this.textContent = name; this.value = value; } };
-    let allow = true, failProjects = true, failLogin = true;
+    let allow = true, failProjects = true, failLogin = true, accepted = 0;
     globalThis.fetch = async (url, options) => {
       const path = new URL(url).pathname;
       if (path === '/auth/v1/token') {
@@ -35,6 +35,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
       }
       if (path === '/auth/v1/logout') return { ok: true };
       assert.equal(options.headers.Authorization, 'Bearer token');
+      if (path === '/rest/v1/rpc/accept_my_invites') { accepted++; return { ok: true, status: 200, json: async () => 0 }; }
       if (path === '/rest/v1/projects' && failProjects) { failProjects = false; throw new Error('Rete non disponibile'); }
       const data = {
         '/rest/v1/projects': [{ id: 'p', name: 'Casa' }],
@@ -60,6 +61,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     elements['login-form'].events.submit({ preventDefault() {}, submitter: new Element() });
     await settle();
     assert.equal(elements.dashboard.hidden, false);
+    assert.equal(accepted, 1);
     assert.ok(findText(elements.results).includes('Impossibile caricare i dati'));
     elements.results.children[0].children[2].events.click();
     await settle();

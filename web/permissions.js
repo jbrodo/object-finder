@@ -1,3 +1,5 @@
+import { renderMembers, memberError } from './members.js';
+
 const node = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
 const labels = { water: 'Consumi acqua', inventory_analytics: 'Analisi inventario' };
 const actions = { view: 'Consulta', import: 'Importa', edit: 'Modifica', manage: 'Gestisce' };
@@ -5,21 +7,33 @@ const actions = { view: 'Consulta', import: 'Importa', edit: 'Modifica', manage:
 export function createPermissions({ root, request, allRows, context, close }) {
   let epoch = 0, busy = false;
   const button = (text, action) => { const b = node('button', text); b.type = 'button'; b.className = 'button text'; b.addEventListener('click', action); return b; };
-  async function open() {
-    const current = ++epoch, project = context().projectId;
+  async function open(flash) {
+    const current = ++epoch, { projectId: project, projectName, userId } = context();
     root.replaceChildren(); root.append(button('Torna ai consumi', () => { if (!busy) { epoch++; close(); } }));
-    root.append(node('h1', 'Funzioni e permessi'));
-    const intro = node('p', 'Attiva le funzioni e scegli cosa può fare ogni membro. I permessi sono indipendenti: per consultare serve anche “Consulta”.'); intro.className = 'review-lead'; root.append(intro);
-    const status = node('p', 'Caricamento dei membri…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); root.append(status);
+    root.append(node('h1', 'Membri e permessi'));
+    const intro = node('p', 'Aggiungi i membri del progetto, attiva le funzioni e scegli cosa può fare ognuno. I permessi delle funzioni sono indipendenti: per consultare serve anche “Consulta”.'); intro.className = 'review-lead'; root.append(intro);
+    const status = node('p', flash?.done ?? 'Caricamento dei membri…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); root.append(status);
     try {
-      const [members, features, grants] = await Promise.all([
+      const [members, features, grants, invites] = await Promise.all([
         request('/rest/v1/rpc/list_project_members', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_project: project }) }),
         allRows('project_features', { project_id: `eq.${project}`, select: 'feature,enabled', order: 'feature.asc' }),
         allRows('project_feature_grants', { project_id: `eq.${project}`, select: 'feature,user_id,permission', order: 'user_id.asc,feature.asc,permission.asc' }),
+        allRows('project_invites', { project_id: `eq.${project}`, accepted_at: 'is.null', select: 'id,email,role,created_at,expires_at', order: 'created_at.desc' }),
       ]);
       if (current !== epoch) return;
       if (!Array.isArray(members)) throw new Error();
-      status.textContent = '';
+      status.textContent = flash?.done ?? '';
+      // One member change at a time; on success the panel reloads so every table matches the server.
+      const act = async (change, done, revert) => {
+        if (busy) { revert?.(); return; }
+        busy = true; root.setAttribute('aria-busy', 'true'); status.textContent = 'Salvataggio…';
+        let outcome;
+        try { outcome = await change(); } catch (error) { revert?.(); if (current === epoch) status.textContent = memberError(error); return; }
+        finally { busy = false; root.removeAttribute('aria-busy'); }
+        if (current === epoch) await open({ done: outcome?.done ?? done, invite: outcome?.invite });
+      };
+      const say = message => { status.textContent = message; };
+      root.append(renderMembers({ request, project, projectName, userId, members, invites, act, say, flash }));
       for (const [feature, title] of Object.entries(labels)) {
         const section = node('section'); section.className = 'permission-section'; section.append(node('h2', title));
         const toggleLabel = node('label'); toggleLabel.className = 'permission-toggle'; const toggle = node('input'); toggle.type = 'checkbox';

@@ -203,6 +203,18 @@ e assegnare i permessi ai membri (owner/admin); mostra un grafico per appartamen
 analisi inventario dei luoghi collegati all'edificio. L'analisi inventario richiede la relativa
 funzione attiva e il permesso `inventory_analytics/view`.
 
+Il pannello «Membri e permessi» (owner/admin) gestisce anche i membri del progetto con le stesse
+RPC dell'app Android (migration 004, 007, 013): cambio di ruolo e rimozione (`add_project_member`,
+`remove_project_member`; il proprietario e il proprio account restano in sola lettura), aggiunta per
+email (`invite_project_member`: l'account esistente entra subito, altrimenti nasce un invito di 30
+giorni), rinnovo e revoca degli inviti in attesa. Dopo un invito il web prova la Edge Function
+`send-invite`; la funzione non risponde alle richieste CORS del browser, quindi oggi il web mostra
+il messaggio da copiare e mandare a mano. Al login il web chiama `accept_my_invites`, come Android:
+gli inviti diventano membership solo per email confermate. Rimuovere un membro elimina anche i suoi
+permessi sulle funzioni (vincolo `on delete cascade`). Verificato su PostgREST reale: ruoli, aggiunta,
+invito con rinnovo, rimozione (RPC `void` → 204), rifiuto 42501 per un editor, accettazione solo
+dopo la conferma dell'email.
+
 La revisione web elenca le bozze già create per l'edificio: chi le ha create può correggere ogni
 riga, creare gli appartamenti mancanti (con `water/edit`), escludere righe e contrassegnarle come
 controllate. La conferma richiede `water/view`, `water/import` e `water/edit`; gli altri membri

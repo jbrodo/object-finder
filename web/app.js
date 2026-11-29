@@ -11,7 +11,8 @@ const review = createReview({ root: $('review-panel'), context: () => ({ project
   userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
     $('review-panel').hidden = true; $('dashboard-main').hidden = false; run(loadConsumption);
   } });
-const permissions = createPermissions({ root: $('permissions-panel'), context: () => ({ projectId: $('project').value }), request, allRows,
+const permissions = createPermissions({ root: $('permissions-panel'), request, allRows, context: () => ({ projectId: $('project').value,
+  projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', userId: state.user.id }),
   close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
 const inventory = createInventory({ root: $('inventory-panel'), context: () => ({ projectId: $('project').value }), allRows,
   close: () => { $('inventory-panel').hidden = true; $('dashboard-main').hidden = false; } });
@@ -60,9 +61,13 @@ async function request(path, options = {}, includeCount = false) {
   } });
   if (!response.ok) {
     if (response.status === 401 && state.token) { signOut(); throw new Error('Sessione scaduta. Accedi di nuovo.'); }
-    throw new Error(path.startsWith('/auth/') && (response.status === 401 || response.status === 400)
-      ? 'Accesso non riuscito. Controlla email e password.' : 'Non è stato possibile caricare i dati. Riprova.');
+    let detail = null; try { detail = await response.json(); } catch { /* no JSON body */ }
+    // status and the PostgreSQL error code let panels explain the problem; the message stays generic.
+    throw Object.assign(new Error(path.startsWith('/auth/') && (response.status === 401 || response.status === 400)
+      ? 'Accesso non riuscito. Controlla email e password.' : 'Non è stato possibile caricare i dati. Riprova.'),
+    { status: response.status, code: typeof detail?.code === 'string' ? detail.code : undefined, detail });
   }
+  if (response.status === 204) return null; // e.g. RPCs returning void
   const data = await response.json();
   if (!includeCount) return data;
   const count = response.headers.get('content-range')?.match(/\/(\d+)$/);
@@ -249,7 +254,10 @@ $('login-form').addEventListener('submit', event => {
       const session = await request('/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
       if (!session.access_token || !session.user?.id) throw new Error('Accesso non riuscito. Riprova.');
-      state.token = session.access_token; state.user = session.user; $('password').value = ''; showAuth(true); await run(loadProjects);
+      state.token = session.access_token; state.user = session.user; $('password').value = ''; showAuth(true);
+      // Pending invites for this (confirmed) email become memberships, as in the Android app.
+      try { await request('/rest/v1/rpc/accept_my_invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* retried at next sign-in */ }
+      await run(loadProjects);
     } finally { button.disabled = false; button.textContent = 'Accedi'; $('login-status').hidden = true; $('login-status').textContent = ''; }
   })().catch(error => { $('login-error').textContent = error.message || 'Accesso non riuscito. Riprova.'; $('login-error').hidden = false; });
 });

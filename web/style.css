@@ -94,10 +94,24 @@ td small { display: block; color: #526571; margin-top: 3px; }
 .permission-table input, .permission-toggle input { width: 20px; height: 20px; accent-color: #1f5f8b; }
 .permission-table td:not(:first-child), .permission-table th:not(:first-child) { text-align: center; }
 .page-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
+.member-list { list-style: none; margin: 0 0 16px; padding: 0; background: #fff; border: 1px solid #dce4e9; border-radius: 12px; }
+.member-row { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid #e6ecef; flex-wrap: wrap; }
+.member-row:last-child { border-bottom: 0; }
+.member-who { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.member-who span, .member-role { color: #526571; }
+.member-row select, .member-form select, .member-form input { min-height: 44px; padding: 8px 10px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; color: #172b3a; }
+.member-form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 12px 16px; align-items: end; background: #edf3f6; border-radius: 12px; padding: 20px; }
+.member-form h3, .member-form p { grid-column: 1 / -1; margin: 0; }
+.member-form label { font-size: .875rem; font-weight: 600; color: #293f4d; }
+.member-form input, .member-form select { display: block; width: 100%; margin-top: 6px; font-weight: 400; }
+.invite-result { margin-top: 16px; padding: 16px 20px; background: #fff; border: 1px solid #dce4e9; border-radius: 12px; }
+.invite-result p { margin-top: 0; }
+.invite-message { white-space: pre-wrap; font: inherit; background: #f4f7f9; border-radius: 8px; padding: 12px; margin: 8px 0 12px; user-select: all; }
 @media (max-width: 750px) {
   .review-layout { grid-template-columns: 1fr; }
   .review-documents { position: static; max-height: none; }
   .building-form { grid-template-columns: 1fr; }
+  .member-form { grid-template-columns: 1fr; }
   .review-fields, .add-unit-form, .unit-group { grid-template-columns: 1fr; }
   .review-footer, .draft-list li, .page-heading { align-items: flex-start; flex-direction: column; }
 }
