@@ -1,0 +1,68 @@
+const node = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
+const labels = { water: 'Consumi acqua', inventory_analytics: 'Analisi inventario' };
+const actions = { view: 'Consulta', import: 'Importa', edit: 'Modifica', manage: 'Gestisce' };
+
+export function createPermissions({ root, request, allRows, context, close }) {
+  let epoch = 0, busy = false;
+  const button = (text, action) => { const b = node('button', text); b.type = 'button'; b.className = 'button text'; b.addEventListener('click', action); return b; };
+  async function open() {
+    const current = ++epoch, project = context().projectId;
+    root.replaceChildren(); root.append(button('Torna ai consumi', () => { if (!busy) { epoch++; close(); } }));
+    root.append(node('h1', 'Funzioni e permessi'));
+    const intro = node('p', 'Attiva le funzioni e scegli cosa può fare ogni membro. I permessi sono indipendenti: per consultare serve anche “Consulta”.'); intro.className = 'review-lead'; root.append(intro);
+    const status = node('p', 'Caricamento dei membri…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); root.append(status);
+    try {
+      const [members, features, grants] = await Promise.all([
+        request('/rest/v1/rpc/list_project_members', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_project: project }) }),
+        allRows('project_features', { project_id: `eq.${project}`, select: 'feature,enabled', order: 'feature.asc' }),
+        allRows('project_feature_grants', { project_id: `eq.${project}`, select: 'feature,user_id,permission', order: 'user_id.asc,feature.asc,permission.asc' }),
+      ]);
+      if (current !== epoch) return;
+      if (!Array.isArray(members)) throw new Error();
+      status.textContent = '';
+      for (const [feature, title] of Object.entries(labels)) {
+        const section = node('section'); section.className = 'permission-section'; section.append(node('h2', title));
+        const toggleLabel = node('label'); toggleLabel.className = 'permission-toggle'; const toggle = node('input'); toggle.type = 'checkbox';
+        toggle.checked = features.some(f => f.feature === feature && f.enabled); toggleLabel.append(toggle, document.createTextNode(' Funzione attiva nel progetto')); section.append(toggleLabel);
+        toggle.addEventListener('change', async () => {
+          if (busy) { toggle.checked = !toggle.checked; return; } busy = true; toggle.disabled = true; status.textContent = 'Salvataggio…';
+          try {
+            await request('/rest/v1/project_features?on_conflict=project_id%2Cfeature', { method: 'POST',
+              headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' },
+              body: JSON.stringify({ project_id: project, feature, enabled: toggle.checked }) });
+            status.textContent = 'Funzione aggiornata.';
+          } catch { toggle.checked = !toggle.checked; status.textContent = 'Impossibile aggiornare la funzione. Riprova.'; }
+          finally { busy = false; toggle.disabled = false; }
+        });
+        const tableWrap = node('div'); tableWrap.className = 'table-wrap'; const table = node('table'); table.className = 'permission-table';
+        const head = node('thead'), tr = node('tr');
+        for (const name of ['Membro', ...Object.values(actions)]) { const th = node('th', name); th.scope = 'col'; tr.append(th); }
+        head.append(tr); table.append(head); const body = node('tbody');
+        for (const member of members) {
+          const row = node('tr'); row.append(node('td', `${member.email || 'Membro'} · ${member.role}`));
+          for (const [action, actionLabel] of Object.entries(actions)) {
+            const td = node('td'), check = node('input'); check.type = 'checkbox';
+            check.setAttribute('aria-label', `${actionLabel}: ${member.email || 'membro'} · ${title}`);
+            check.checked = grants.some(g => g.feature === feature && g.user_id === member.user_id && g.permission === action);
+            check.addEventListener('change', async () => {
+              if (busy) { check.checked = !check.checked; return; } busy = true; check.disabled = true; status.textContent = 'Salvataggio…';
+              try {
+                const filters = new URLSearchParams({ project_id: `eq.${project}`, feature: `eq.${feature}`, user_id: `eq.${member.user_id}`, permission: `eq.${action}` });
+                const response = check.checked
+                  ? await request('/rest/v1/project_feature_grants', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ project_id: project, feature, user_id: member.user_id, permission: action }) })
+                  : await request(`/rest/v1/project_feature_grants?${filters}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+                if (!Array.isArray(response) || response.length !== 1) throw new Error();
+                status.textContent = 'Permesso aggiornato.';
+              } catch { check.checked = !check.checked; status.textContent = 'Impossibile aggiornare il permesso. Riprova.'; }
+              finally { busy = false; check.disabled = false; }
+            });
+            td.append(check); row.append(td);
+          }
+          body.append(row);
+        }
+        table.append(body); tableWrap.append(table); section.append(tableWrap); root.append(section);
+      }
+    } catch { if (current === epoch) status.textContent = 'Impossibile caricare i permessi. Torna ai consumi e riprova.'; }
+  }
+  return { open, isBusy: () => busy, invalidate() { epoch++; root.replaceChildren(); } };
+}

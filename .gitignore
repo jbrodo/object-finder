@@ -30,3 +30,10 @@ backend/supabase/.temp/
 # Configurazione locale della web app (solo chiavi pubbliche)
 /web/config.js
 /web/dist/
+
+# Allegati locali, potenzialmente riservati
+/.codex-attachments/
+
+# Python
+__pycache__/
+*.pyc

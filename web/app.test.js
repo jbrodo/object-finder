@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 class Element {
-  constructor() { this.hidden = false; this.disabled = false; this.value = ''; this.textContent = ''; this.children = []; this.events = {}; }
+  constructor() { this.hidden = false; this.disabled = false; this.value = ''; this.textContent = ''; this.children = []; this.events = {}; this.style = {}; }
   addEventListener(name, fn) { this.events[name] = fn; }
   replaceChildren(...children) { this.children = children; }
   append(...children) { this.children.push(...children); }
@@ -19,9 +19,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 15));
 test('sign in, load authorized consumption, sign out and deny unauthorized project', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'objectfinder-web-test-'));
   try {
-    for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
+    for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'inventory-analytics.js', 'buildings.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
     await writeFile(join(dir, 'config.js'), "export const supabaseUrl='https://test.supabase.co'; export const supabaseAnonKey='public-key';");
-    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error'];
+    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'inventory-panel', 'open-inventory', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements.kind.value = 'all'; elements.email.value = 'test@example.com'; elements.password.value = 'password';
     globalThis.document = { getElementById: id => elements[id], createElement: () => new Element() };
@@ -38,6 +38,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
       if (path === '/rest/v1/projects' && failProjects) { failProjects = false; throw new Error('Rete non disponibile'); }
       const data = {
         '/rest/v1/projects': [{ id: 'p', name: 'Casa' }],
+        '/rest/v1/project_members': [{ project_id: 'p', user_id: 'u', role: 'owner' }],
         '/rest/v1/project_features': [{ project_id: 'p', feature: 'water', enabled: true }],
         '/rest/v1/project_feature_grants': allow ? [{ project_id: 'p', user_id: 'u', feature: 'water', permission: 'view' }, { project_id: 'p', user_id: 'u', feature: 'water', permission: 'import' }] : [],
         '/rest/v1/buildings': [{ id: 'b', name: 'Edificio' }],
@@ -66,6 +67,8 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     assert.ok(findText(elements.results).includes('A1'));
     assert.ok(findText(elements.results).includes('prospetto.xlsx'));
     assert.ok(findText(elements.results).includes('Foglio 1!E2'));
+    elements.unit.value = 'unit'; elements.unit.events.change();
+    assert.ok(findText(elements['water-chart']).includes('12,5 m³'));
     elements.kind.value = 'hot'; elements.kind.events.change();
     assert.ok(findText(elements.results).includes('Nessun risultato per questi filtri'));
     elements.results.children[0].children[2].events.click();
@@ -73,6 +76,8 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     await elements.logout.events.click();
     assert.equal(elements.dashboard.hidden, true);
     assert.equal(elements.results.children.length, 0);
+    assert.equal(elements['water-chart'].children.length, 0);
+    assert.equal(elements['water-chart'].hidden, true);
     allow = false; elements.password.value = 'password';
     elements['login-form'].events.submit({ preventDefault() {}, submitter: new Element() });
     await settle();

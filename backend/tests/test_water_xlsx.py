@@ -27,7 +27,9 @@ class WaterXlsxTest(unittest.TestCase):
         row = '<row r="2"><c r="B2" t="inlineStr"><is><t>A1</t></is></c><c r="E2"><v>12.5</v></c><c r="I2" t="inlineStr"><is><t>21-22</t></is></c></row>'
         result = water_xlsx.extract(workbook(HEADER + row))
         candidate = result['rows'][0]
-        self.assertEqual((candidate['unit_label'], candidate['kind'], candidate['amount']), ('A1', 'cold', '12.5'))
+        self.assertEqual((candidate['unit_label'], candidate['kind'], candidate['amount']), ('A1', 'cold', None))
+        self.assertEqual(candidate['raw_amount'], '12.5')
+        self.assertIn('meter_reading_not_consumption', candidate['warnings'])
         self.assertEqual(candidate['period_label'], '21-22')
         self.assertIsNone(candidate['period_start'])
         self.assertEqual(candidate['source_row'], '21-22 - AFS!E2')
@@ -50,8 +52,17 @@ class WaterXlsxTest(unittest.TestCase):
     def test_placeholder_unit_is_flagged(self):
         row = '<row r="2"><c r="B2" t="inlineStr"><is><t>Z</t></is></c><c r="E2"><v>0</v></c></row>'
         candidate = water_xlsx.extract(workbook(HEADER + row))['rows'][0]
-        self.assertEqual(candidate['amount'], '0')
+        self.assertIsNone(candidate['amount'])
+        self.assertEqual(candidate['raw_amount'], '0')
         self.assertIn('possible_aggregate_or_placeholder', candidate['warnings'])
+
+    def test_seasonal_volume_takes_priority_over_meter_reading(self):
+        header = HEADER.replace('</row>', '<c r="F1" t="inlineStr"><is><t>AFS STAGIONE</t></is></c></row>')
+        row = '<row r="2"><c r="B2" t="inlineStr"><is><t>A1</t></is></c><c r="E2"><v>400.62</v></c><c r="F2"><v>95.82</v></c></row>'
+        candidates = water_xlsx.extract(workbook(header + row))['rows']
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]['amount'], '95.82')
+        self.assertNotIn('meter_reading_not_consumption', candidates[0]['warnings'])
 
 
 if __name__ == '__main__':

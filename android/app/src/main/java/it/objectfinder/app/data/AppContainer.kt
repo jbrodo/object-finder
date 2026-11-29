@@ -40,6 +40,7 @@ class AppContainer(context: Context) {
 
     val authRepository = AuthRepository(SupabaseAuthApi(http), sessionStore, settings)
     private val restApi = SupabaseRestApi(http, authRepository)
+    val waterApi get() = restApi
     val projectRepository = ProjectRepository(restApi, authRepository, settings, database.objectDao(), database.placeDao())
     val placeRepository = PlaceRepository(database.placeDao(), database.objectDao(), restApi, settings)
     val photoRepository = PhotoRepository(appContext, database.photoDao(), restApi)

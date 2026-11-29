@@ -8,15 +8,17 @@ const el = (tag, text, className) => {
 };
 const uuidFilter = id => `eq.${id}`;
 
-export function createReview({ root, context, allRows, request, close }) {
+export function createReview({ root, context, allRows, request, uploadDocument, downloadDocument, close }) {
   let epoch = 0, draft = null, rows = [], units = [], dirty = new Set(), checked = new Set(), busy = false;
+  let documents = [], objectUrls = [];
   let contextSnapshot;
 
   function hasUnsaved() { return dirty.size > 0; }
+  function clearUrls() { for (const url of objectUrls) URL.revokeObjectURL(url); objectUrls = []; }
   function leave() {
     if (busy) { status('Attendi il termine dell’operazione.'); return false; }
     if (hasUnsaved() && !globalThis.confirm('Ci sono modifiche non salvate. Vuoi uscire dalla revisione?')) return false;
-    epoch++; dirty.clear(); checked.clear(); root.replaceChildren(); close(); return true;
+    epoch++; clearUrls(); dirty.clear(); checked.clear(); root.replaceChildren(); close(); return true;
   }
   function status(text, error = false) {
     const target = root.querySelector('[data-review-status]');
@@ -44,7 +46,7 @@ export function createReview({ root, context, allRows, request, close }) {
     const message = el('p', '', 'review-status'); message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite'); message.setAttribute('data-review-status', ''); root.append(message);
   }
   async function open() {
-    const current = ++epoch; contextSnapshot = context(); draft = null; dirty.clear(); checked.clear();
+    const current = ++epoch; clearUrls(); contextSnapshot = context(); draft = null; dirty.clear(); checked.clear();
     clearRoot('Importazioni da rivedere', 'Scegli una bozza dell’edificio selezionato.'); status('Caricamento delle importazioni…');
     try {
       const filter = { project_id: uuidFilter(contextSnapshot.projectId), building_id: uuidFilter(contextSnapshot.buildingId) };
@@ -65,14 +67,17 @@ export function createReview({ root, context, allRows, request, close }) {
     } catch { if (current === epoch) status('Impossibile caricare le importazioni. Torna ai consumi e riprova.', true); }
   }
   async function loadDraft(item) {
-    const current = ++epoch; draft = item; dirty.clear(); checked.clear();
-    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare. Il documento non è ancora disponibile in questa schermata.');
+    const current = ++epoch; clearUrls(); draft = item; dirty.clear(); checked.clear();
+    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.');
     status('Caricamento delle righe…');
     try {
-      const fetched = await allRows('water_import_rows', { import_id: uuidFilter(item.id), project_id: uuidFilter(contextSnapshot.projectId),
-        building_id: uuidFilter(contextSnapshot.buildingId), select: 'id,source_row,source_unit_label,source_period_label,source_amount,source_warnings,unit_id,kind,period_start,period_end,amount', order: 'source_row.asc,id.asc' });
+      const filters = { import_id: uuidFilter(item.id), project_id: uuidFilter(contextSnapshot.projectId), building_id: uuidFilter(contextSnapshot.buildingId) };
+      const [fetched, files] = await Promise.all([
+        allRows('water_import_rows', { ...filters, select: 'id,source_row,source_unit_label,source_period_label,source_amount,source_warnings,unit_id,kind,period_start,period_end,amount', order: 'source_row.asc,id.asc' }),
+        allRows('water_import_documents', { ...filters, select: 'id,storage_path,filename,media_type,created_by', order: 'created_at.asc,id.asc' }),
+      ]);
       if (current !== epoch) return;
-      rows = fetched; status(''); renderDraft();
+      rows = fetched; documents = files; status(''); renderDraft();
     } catch { if (current === epoch) status('Impossibile caricare le righe. Torna all’elenco e riprova.', true); }
   }
   function renderDraft() {
@@ -86,10 +91,12 @@ export function createReview({ root, context, allRows, request, close }) {
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
     if (!units.length) root.append(el('p', 'Non ci sono appartamenti in questo edificio. Aggiungine uno per completare la revisione.', 'review-info'));
     if (mayConfirm) renderCreateUnit();
+    const layout = el('div', null, 'review-layout');
+    layout.append(renderDocuments(editable));
     const list = el('div', null, 'review-rows');
     if (!rows.length) list.append(el('p', 'Questa bozza non contiene righe. Non può essere confermata.', 'empty'));
     for (const row of rows) list.append(renderRow(row, editable));
-    root.append(list);
+    layout.append(list); root.append(layout);
     const footer = el('div', null, 'review-footer');
     const help = el('p', 'Salva le modifiche e conferma di aver controllato ogni riga.', 'review-info');
     const confirmButton = makeButton('Conferma importazione', async () => {
@@ -98,7 +105,7 @@ export function createReview({ root, context, allRows, request, close }) {
       try {
         const snapshot = rows.map(({ id, unit_id, kind, period_start, period_end, amount }) => ({ id, unit_id, kind, period_start, period_end, amount }));
         await request('/rest/v1/rpc/confirm_water_import_reviewed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: draft.id, p_rows: snapshot }) });
-        dirty.clear(); checked.clear(); clearRoot('Importazione confermata', 'I consumi sono stati registrati.');
+        clearUrls(); dirty.clear(); checked.clear(); clearRoot('Importazione confermata', 'I consumi sono stati registrati.');
         root.append(makeButton('Torna ai consumi', () => { epoch++; close(); }, 'button primary'));
       } catch { status('Impossibile confermare. Controlla duplicati, permessi o modifiche in un’altra scheda; poi ricarica la bozza e riprova.', true); }
       finally { busy = false; syncConfirm(); }
@@ -109,6 +116,45 @@ export function createReview({ root, context, allRows, request, close }) {
       confirmButton.disabled = !mayConfirm || busy || !rows.length || dirty.size > 0 || checked.size !== rows.length;
     }
     root._syncConfirm = syncConfirm; syncConfirm();
+  }
+  function renderDocuments(editable) {
+    const section = el('section', null, 'review-documents'); section.append(el('h2', 'Documento originale'));
+    const list = el('div'); const preview = el('div', null, 'document-preview');
+    async function show(doc) {
+      const current = epoch;
+      status('Apertura del documento…');
+      try {
+        const blob = await downloadDocument(doc);
+        if (current !== epoch) return;
+        clearUrls(); const url = URL.createObjectURL(blob); objectUrls.push(url); preview.replaceChildren();
+        if (doc.media_type === 'image/jpeg' || doc.media_type === 'image/png') {
+          const img = el('img'); img.src = url; img.alt = `Documento originale: ${doc.filename}`; preview.append(img);
+        }
+        const link = el('a', 'Scarica documento'); link.href = url; link.download = doc.filename; preview.append(link); status('');
+      } catch { if (current === epoch) status('Impossibile aprire il documento. Verifica la connessione e riprova.', true); }
+    }
+    function renderList() {
+      list.replaceChildren();
+      if (!documents.length) { list.append(el('p', 'Nessun documento allegato. Puoi confrontare i dati con il file originale separatamente.', 'review-info')); return; }
+      for (const doc of documents) list.append(makeButton(doc.filename, () => show(doc), 'button text document-link'));
+    }
+    renderList(); section.append(list, preview);
+    if (editable) {
+      section.append(el('p', 'Il file originale può contenere metadati, inclusa la posizione delle foto.', 'review-info'));
+      const form = el('form', null, 'document-upload'); const file = el('input'); file.type = 'file'; file.required = true;
+      file.accept = 'image/jpeg,image/png,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      form.append(createField('Allega JPEG, PNG, PDF o XLSX (massimo 6 MB)', file));
+      const button = el('button', 'Carica documento', 'button outlined'); button.type = 'submit'; form.append(button);
+      form.addEventListener('submit', async event => {
+        event.preventDefault(); if (busy || !file.files?.[0]) return;
+        busy = true; button.disabled = true; root._syncConfirm(); status('Caricamento del documento…');
+        try { const doc = await uploadDocument(file.files[0], contextSnapshot, draft.id); documents.push(doc); renderList(); file.value = ''; status('Documento caricato.'); }
+        catch (error) { status(error.message || 'Caricamento non riuscito. Riprova.', true); }
+        finally { busy = false; button.disabled = false; root._syncConfirm(); }
+      });
+      section.append(form);
+    }
+    return section;
   }
   function renderCreateUnit() {
     const details = el('details', null, 'add-unit'); details.append(el('summary', 'Aggiungi appartamento'));
@@ -196,5 +242,5 @@ export function createReview({ root, context, allRows, request, close }) {
     });
     return form;
   }
-  return { open, hasUnsaved, isBusy: () => busy, leave, invalidate() { epoch++; dirty.clear(); checked.clear(); root.replaceChildren(); } };
+  return { open, hasUnsaved, isBusy: () => busy, leave, invalidate() { epoch++; clearUrls(); dirty.clear(); checked.clear(); root.replaceChildren(); } };
 }

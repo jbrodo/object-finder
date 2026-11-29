@@ -199,6 +199,55 @@ data class PlaceRowDto(
     val name: String,
 )
 
+@Serializable data class WaterBuildingDto(val id: String, val name: String)
+@Serializable data class WaterUnitDto(val id: String, val label: String, val section: String = "")
+@Serializable private data class WaterUnitWrite(
+    @SerialName("project_id") val projectId: String, @SerialName("building_id") val buildingId: String,
+    val label: String, val section: String,
+)
+@Serializable data class WaterReadingDto(
+    val id: String, @SerialName("unit_id") val unitId: String, val kind: String,
+    @SerialName("period_start") val periodStart: String, @SerialName("period_end") val periodEnd: String,
+    val amount: Double,
+)
+@Serializable data class WaterDraftDto(
+    val id: String, @SerialName("source_name") val sourceName: String,
+    @SerialName("created_by") val createdBy: String, @SerialName("confirmed_at") val confirmedAt: String? = null,
+)
+@Serializable data class WaterReviewRowDto(
+    val id: String, @SerialName("source_row") val sourceRow: String,
+    @SerialName("source_unit_label") val sourceUnitLabel: String = "",
+    @SerialName("source_period_label") val sourcePeriodLabel: String = "",
+    @SerialName("source_amount") val sourceAmount: String = "",
+    @SerialName("unit_id") val unitId: String? = null, val kind: String? = null,
+    @SerialName("period_start") val periodStart: String? = null,
+    @SerialName("period_end") val periodEnd: String? = null, val amount: Double? = null,
+)
+@Serializable data class WaterReviewWrite(
+    @SerialName("unit_id") val unitId: String, val kind: String,
+    @SerialName("period_start") val periodStart: String, @SerialName("period_end") val periodEnd: String,
+    val amount: Double,
+)
+@Serializable data class WaterReviewSnapshot(
+    val id: String, @SerialName("unit_id") val unitId: String, val kind: String,
+    @SerialName("period_start") val periodStart: String, @SerialName("period_end") val periodEnd: String,
+    val amount: Double,
+)
+@Serializable private data class WaterConfirmArgs(@SerialName("p_id") val id: String, @SerialName("p_rows") val rows: List<WaterReviewSnapshot>)
+@Serializable data class WaterDocumentDto(
+    val id: String, @SerialName("storage_path") val storagePath: String, val filename: String,
+    @SerialName("media_type") val mediaType: String,
+)
+@Serializable private data class WaterDocumentWrite(
+    val id: String, @SerialName("project_id") val projectId: String, @SerialName("building_id") val buildingId: String,
+    @SerialName("import_id") val importId: String, @SerialName("storage_path") val storagePath: String,
+    val filename: String, @SerialName("media_type") val mediaType: String,
+)
+@Serializable private data class FeaturePermissionArgs(
+    @SerialName("p_project") val project: String, @SerialName("p_feature") val feature: String = "water",
+    @SerialName("p_permission") val permission: String,
+)
+
 /** Fornisce un access token valido (refresh incluso) per le chiamate PostgREST. */
 interface AccessTokenProvider {
     suspend fun validAccessToken(): String
@@ -210,6 +259,70 @@ class SupabaseRestApi(
     private val tokens: AccessTokenProvider,
 ) {
     private val rest get() = "${http.baseUrl}/rest/v1"
+
+    suspend fun waterAllowed(projectId: String, permission: String): Boolean =
+        rpc("has_feature_permission", FeaturePermissionArgs(projectId, permission = permission)).body()
+
+    private suspend inline fun <reified T> waterPages(table: String, projectId: String, buildingId: String? = null, importId: String? = null): List<T> {
+        val rows = mutableListOf<T>()
+        do {
+            val page: List<T> = authorized { token -> http.client.get("$rest/$table") {
+                auth(token)
+                parameter("project_id", "eq.$projectId")
+                if (buildingId != null) parameter("building_id", "eq.$buildingId")
+                if (importId != null) parameter("import_id", "eq.$importId")
+                parameter("order", "id.asc")
+                parameter("limit", 500)
+                parameter("offset", rows.size)
+            } }.body()
+            rows.addAll(page)
+            if (rows.size >= 20000 && page.size == 500) throw IllegalStateException("Troppi dati: scegli un edificio più piccolo")
+        } while (page.size == 500)
+        return rows
+    }
+
+    suspend fun waterBuildings(projectId: String): List<WaterBuildingDto> = waterPages("buildings", projectId)
+    suspend fun waterUnits(projectId: String, buildingId: String): List<WaterUnitDto> = waterPages("water_units", projectId, buildingId)
+    suspend fun waterReadings(projectId: String, buildingId: String): List<WaterReadingDto> = waterPages("water_consumption", projectId, buildingId)
+    suspend fun waterDrafts(projectId: String, buildingId: String): List<WaterDraftDto> = waterPages("water_imports", projectId, buildingId)
+    suspend fun waterReviewRows(projectId: String, buildingId: String, importId: String): List<WaterReviewRowDto> = waterPages("water_import_rows", projectId, buildingId, importId)
+    suspend fun waterCreateUnit(projectId: String, buildingId: String, label: String, section: String): WaterUnitDto {
+        val result: List<WaterUnitDto> = authorized { token -> http.client.post("$rest/water_units") {
+            auth(token); header("Prefer", "return=representation"); contentType(ContentType.Application.Json)
+            setBody(WaterUnitWrite(projectId, buildingId, label, section))
+        } }.body()
+        return result.singleOrNull() ?: throw IllegalStateException("Appartamento non creato")
+    }
+    suspend fun waterDeleteReviewRow(importId: String, rowId: String) {
+        val result: List<WaterReviewRowDto> = authorized { token -> http.client.delete("$rest/water_import_rows") {
+            auth(token); parameter("id", "eq.$rowId"); parameter("import_id", "eq.$importId"); header("Prefer", "return=representation")
+        } }.body()
+        if (result.size != 1) throw IllegalStateException("Riga non eliminata")
+    }
+    suspend fun waterDocuments(projectId: String, buildingId: String, importId: String): List<WaterDocumentDto> = waterPages("water_import_documents", projectId, buildingId, importId)
+    suspend fun waterUploadDocument(projectId: String, buildingId: String, importId: String, bytes: ByteArray, mime: String) {
+        require(bytes.isNotEmpty() && bytes.size <= 6 * 1024 * 1024 && mime in setOf("image/jpeg", "image/png"))
+        val id = java.util.UUID.randomUUID().toString(); val path = "$projectId/$importId/$id"
+        val file = WaterDocumentWrite(id, projectId, buildingId, importId, path, if (mime == "image/png") "foto.png" else "foto.jpg", mime)
+        authorized { token -> http.client.post("$rest/water_import_documents") {
+            auth(token); contentType(ContentType.Application.Json); setBody(file)
+        } }
+        authorized { token -> http.client.post("${http.baseUrl}/storage/v1/object/water-documents/$path") {
+            auth(token); header("x-upsert", "false"); contentType(ContentType.parse(mime)); setBody(bytes)
+        } }
+    }
+    suspend fun waterDownloadDocument(path: String): ByteArray = authorized { token ->
+        http.client.get("${http.baseUrl}/storage/v1/object/authenticated/water-documents/$path") { auth(token) }
+    }.body()
+    suspend fun waterSaveReviewRow(importId: String, rowId: String, value: WaterReviewWrite): WaterReviewRowDto {
+        val rows: List<WaterReviewRowDto> = authorized { token -> http.client.patch("$rest/water_import_rows") {
+            auth(token); parameter("id", "eq.$rowId"); parameter("import_id", "eq.$importId")
+            header("Prefer", "return=representation"); contentType(ContentType.Application.Json); setBody(value)
+        } }.body()
+        return rows.singleOrNull() ?: throw IllegalStateException("Riga non aggiornata")
+    }
+    suspend fun waterConfirmReviewed(importId: String, rows: List<WaterReviewSnapshot>): Int =
+        rpc("confirm_water_import_reviewed", WaterConfirmArgs(importId, rows)).body()
 
     /** Progetti dell'utente con il suo ruolo (RLS restituisce solo quelli di cui è membro). */
     suspend fun listProjects(userId: String): List<ProjectWithRoleDto> = authorized { token ->

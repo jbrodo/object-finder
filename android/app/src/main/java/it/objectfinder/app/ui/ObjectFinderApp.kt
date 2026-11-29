@@ -89,6 +89,7 @@ import it.objectfinder.app.ui.projects.MembersViewModel
 import it.objectfinder.app.ui.projects.ProjectsScreen
 import it.objectfinder.app.ui.projects.ProjectsViewModel
 import it.objectfinder.app.ui.settings.SettingsScreen
+import it.objectfinder.app.ui.water.WaterScreen
 
 private object Routes {
     const val AUTH = "auth"
@@ -98,6 +99,7 @@ private object Routes {
     const val EDITOR = "editor?id={id}&photo={photo}"
     const val PROJECTS = "projects"
     const val MEMBERS = "members"
+    const val WATER = "water"
     fun editor(id: String? = null) = if (id == null) "editor" else "editor?id=$id"
     /** Nuovo oggetto con una foto già scattata (es. dal riconoscimento senza risultati). */
     fun newObjectWithPhoto(photo: String) = "editor?photo=${android.net.Uri.encode(photo)}"
@@ -289,10 +291,12 @@ fun ObjectFinderApp(
                         onSyncNow = requestSync,
                         onOpenProjects = { nav.navigate(Routes.PROJECTS) },
                         onOpenMembers = { nav.navigate(Routes.MEMBERS) },
+                        onOpenWater = { nav.navigate(Routes.WATER) },
                         modifier = modifier,
                     )
                 }
             }
+            composable(Routes.WATER) { WaterScreen(container, onBack = { nav.popBackStack() }) }
             composable(Routes.PROJECTS) {
                 val vm = viewModel {
                     ProjectsViewModel(container.projectRepository, container.settings, onProjectChanged = requestSync)

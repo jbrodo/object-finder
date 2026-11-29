@@ -28,7 +28,7 @@
     </section>
     <section id="dashboard" hidden aria-labelledby="dashboard-title">
       <div id="dashboard-main">
-      <div class="page-heading"><div><h1 id="dashboard-title">Consumi d’acqua</h1><p>Consulta i dati registrati per periodo e appartamento.</p></div></div>
+      <div class="page-heading"><div><h1 id="dashboard-title">Consumi d’acqua</h1><p>Consulta i dati registrati per periodo e appartamento.</p></div><div><button id="open-buildings" class="button outlined" type="button" hidden>Edifici</button> <button id="open-inventory" class="button outlined" type="button" hidden>Analisi inventario</button> <button id="open-permissions" class="button outlined" type="button" hidden>Funzioni e permessi</button></div></div>
       <div class="filters" aria-label="Filtri dei consumi">
         <label>Progetto<select id="project"></select></label>
         <label>Edificio<select id="building"></select></label>
@@ -37,11 +37,15 @@
         <label>Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
       </div>
       <div class="section-heading"><div><h2>Consumi registrati</h2><p>Consumo nell’intervallo indicato, in metri cubi. Le date provengono dai dati registrati.</p></div><span id="count" class="count"></span></div>
+      <div id="water-chart" class="water-chart" hidden></div>
       <p id="scroll-hint" class="scroll-hint" hidden>Per vedere tutte le colonne, scorri la tabella orizzontalmente.</p>
       <div id="results" aria-live="polite"></div>
       <div class="review-entry"><button id="open-review" class="button outlined" type="button" hidden>Rivedi importazioni</button></div>
       </div>
       <section id="review-panel" hidden aria-label="Revisione importazioni"></section>
+      <section id="permissions-panel" hidden aria-label="Funzioni e permessi"></section>
+      <section id="inventory-panel" hidden aria-label="Analisi inventario"></section>
+      <section id="buildings-panel" hidden aria-label="Gestione edifici"></section>
     </section>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>

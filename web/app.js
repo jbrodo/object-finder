@@ -1,13 +1,22 @@
 import { canViewWater, formatAmount, formatDate, isPublicKey } from './domain.js';
 import { createReview } from './review.js';
 import { canReview } from './review-domain.js';
+import { createPermissions } from './permissions.js';
+import { createInventory } from './inventory-analytics.js';
+import { createBuildings } from './buildings.js';
 
 const $ = id => document.getElementById(id);
-const state = { token: null, user: null, projects: [], buildings: [], features: [], grants: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
+const state = { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
 const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value,
-  userId: state.user.id, grants: state.grants }), allRows, request, close: () => {
+  userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
     $('review-panel').hidden = true; $('dashboard-main').hidden = false; run(loadConsumption);
   } });
+const permissions = createPermissions({ root: $('permissions-panel'), context: () => ({ projectId: $('project').value }), request, allRows,
+  close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
+const inventory = createInventory({ root: $('inventory-panel'), context: () => ({ projectId: $('project').value }), allRows,
+  close: () => { $('inventory-panel').hidden = true; $('dashboard-main').hidden = false; } });
+const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value }), allRows, request,
+  close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });
 let config;
 try { config = await import('./config.js'); } catch { config = null; }
 
@@ -31,6 +40,11 @@ function populate(select, entries, emptyLabel) {
   select.disabled = false;
 }
 function setFiltersReady(ready) { for (const id of ['kind', 'unit', 'period']) $(id).disabled = !ready; }
+function clearConsumption() {
+  state.rows = []; state.units = []; state.sourceRows = []; state.imports = [];
+  $('water-chart').replaceChildren(); $('water-chart').hidden = true;
+  $('kind').value = 'all'; populate($('unit'), [], 'Tutti'); populate($('period'), [], 'Tutti'); setFiltersReady(false);
+}
 function validConfig() {
   try {
     const url = new URL(config?.supabaseUrl);
@@ -55,6 +69,27 @@ async function request(path, options = {}, includeCount = false) {
   if (!count) throw new Error('Impossibile verificare che tutti i dati siano stati caricati.');
   return { data, total: Number(count[1]) };
 }
+async function storageRequest(path, options = {}) {
+  const response = await fetch(config.supabaseUrl.replace(/\/$/, '') + path, { ...options, redirect: 'error', headers: {
+    apikey: config.supabaseAnonKey, Authorization: `Bearer ${state.token}`, ...options.headers,
+  } });
+  if (!response.ok) throw new Error('Documento non disponibile.');
+  return response;
+}
+async function uploadDocument(file, ctx, importId) {
+  const allowed = ['image/jpeg', 'image/png', 'application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+  if (!allowed.includes(file.type) || file.size < 1 || file.size > 6 * 1024 * 1024) throw new Error('Scegli un JPEG, PNG, PDF o XLSX fino a 6 MB.');
+  const id = crypto.randomUUID(); const path = `${ctx.projectId}/${importId}/${id}`;
+  const saved = await request('/rest/v1/water_import_documents', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ id, project_id: ctx.projectId, building_id: ctx.buildingId, import_id: importId, storage_path: path, filename: file.name, media_type: file.type }) });
+  if (!Array.isArray(saved) || saved.length !== 1) throw new Error('Impossibile registrare il documento.');
+  await storageRequest(`/storage/v1/object/water-documents/${path}`, { method: 'POST', headers: { 'Content-Type': file.type, 'x-upsert': 'false' }, body: file });
+  return saved[0];
+}
+async function downloadDocument(doc) {
+  const response = await storageRequest(`/storage/v1/object/authenticated/water-documents/${doc.storage_path}`);
+  return new Blob([await response.arrayBuffer()], { type: doc.media_type });
+}
 async function allRows(table, filters = {}) {
   const result = [];
   let offset = 0;
@@ -69,28 +104,36 @@ async function allRows(table, filters = {}) {
   throw new Error('Questo edificio ha troppi dati da caricare. Seleziona un altro edificio o contatta un amministratore.');
 }
 function signOut() {
-  review.invalidate(); $('review-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
-  state.generation++; Object.assign(state, { token: null, user: null, projects: [], buildings: [], features: [], grants: [], rows: [], units: [], sourceRows: [], imports: [] });
+  review.invalidate(); permissions.invalidate(); inventory.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('inventory-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
+  state.generation++; Object.assign(state, { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [] });
+  clearConsumption(); populate($('project'), [], 'Nessun progetto'); populate($('building'), [], 'Nessun edificio');
   $('password').value = ''; $('account').textContent = ''; $('results').replaceChildren(); showAuth(false);
 }
 async function loadProjects() {
   const generation = ++state.generation;
   setEmpty('Caricamento in corso', 'Stiamo cercando i tuoi progetti.');
-  const [projects, features, grants] = await Promise.all([
+  const selected = $('project').value;
+  const [projects, features, grants, memberships] = await Promise.all([
     allRows('projects', { select: 'id,name', order: 'name.asc,id.asc' }),
-    allRows('project_features', { select: 'project_id,feature,enabled', feature: 'eq.water', order: 'project_id.asc' }),
-    allRows('project_feature_grants', { select: 'project_id,user_id,feature,permission', feature: 'eq.water', user_id: `eq.${state.user.id}`, order: 'project_id.asc,permission.asc' }),
+    allRows('project_features', { select: 'project_id,feature,enabled', order: 'project_id.asc,feature.asc' }),
+    allRows('project_feature_grants', { select: 'project_id,user_id,feature,permission', user_id: `eq.${state.user.id}`, order: 'project_id.asc,feature.asc,permission.asc' }),
+    allRows('project_members', { select: 'project_id,user_id,role', user_id: `eq.${state.user.id}`, order: 'project_id.asc' }),
   ]);
   if (generation !== state.generation) return;
-  Object.assign(state, { projects, features, grants }); populate($('project'), projects, 'Nessun progetto');
+  Object.assign(state, { projects, features, grants, memberships }); populate($('project'), projects, 'Nessun progetto');
+  if (projects.some(p => p.id === selected)) $('project').value = selected;
   if (!projects.length) { populate($('building'), [], 'Nessun edificio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
   await loadBuildings();
 }
 async function loadBuildings() {
   const generation = ++state.generation; const projectId = $('project').value;
-  setFiltersReady(false);
+  $('open-permissions').hidden = !state.memberships.some(m => m.project_id === projectId && ['owner', 'admin'].includes(m.role));
+  $('open-buildings').hidden = !state.memberships.some(m => m.project_id === projectId && ['owner', 'admin', 'editor'].includes(m.role));
+  $('open-inventory').hidden = !(state.features.some(f => f.project_id === projectId && f.feature === 'inventory_analytics' && f.enabled)
+    && state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'inventory_analytics' && g.permission === 'view'));
+  clearConsumption();
   $('open-review').hidden = true;
-  state.rows = []; state.units = []; state.buildings = []; state.sourceRows = []; state.imports = [];
+  state.buildings = [];
   populate($('building'), [], 'Caricamento…');
   if (!canViewWater(state.features, state.grants, projectId, state.user.id)) {
     populate($('building'), [], 'Non disponibile'); setEmpty('Consumi non disponibili', 'La funzione non è attiva o non hai il permesso di consultarla. Contatta un amministratore del progetto.'); return;
@@ -105,8 +148,7 @@ async function loadBuildings() {
 async function loadConsumption() {
   const generation = ++state.generation; const projectId = $('project').value; const buildingId = $('building').value;
   if (!buildingId) return;
-  setFiltersReady(false);
-  state.rows = []; state.units = []; setEmpty('Caricamento in corso', 'Stiamo leggendo i consumi registrati.');
+  clearConsumption(); setEmpty('Caricamento in corso', 'Stiamo leggendo i consumi registrati.');
   const filters = { project_id: `eq.${projectId}`, building_id: `eq.${buildingId}` };
   const [units, rows] = await Promise.all([
     allRows('water_units', { ...filters, select: 'id,label,section', order: 'id.asc' }),
@@ -139,6 +181,7 @@ function renderRows() {
   const rows = state.rows.filter(row => ($('kind').value === 'all' || row.kind === $('kind').value)
     && ($('unit').value === 'all' || row.unit_id === $('unit').value)
     && ($('period').value === 'all' || `${row.period_start}/${row.period_end}` === $('period').value));
+  renderChart(rows);
   if (!rows.length) {
     if (state.rows.length) setEmpty('Nessun risultato per questi filtri', 'Cambia la selezione o mostra tutti i consumi.', { label: 'Mostra tutti', run: resetFilters });
     else setEmpty('Nessun consumo registrato', 'I dati confermati per questo edificio compariranno qui.');
@@ -174,6 +217,24 @@ function renderRows() {
   $('scroll-hint').hidden = false;
   $('count').textContent = `${rows.length} ${rows.length === 1 ? 'voce' : 'voci'}`;
 }
+function renderChart(rows) {
+  const chart = $('water-chart'); chart.replaceChildren(); chart.hidden = true;
+  if (!rows.length) return;
+  if ($('unit').value === 'all') { const hint = document.createElement('p'); hint.textContent = 'Seleziona un appartamento per vedere l’andamento dei consumi.'; chart.append(hint); chart.hidden = false; return; }
+  const data = rows.slice().sort((a, b) => a.period_start.localeCompare(b.period_start)).slice(-50);
+  const max = Math.max(...data.map(r => Number(r.amount) || 0));
+  const title = document.createElement('h3'); title.textContent = 'Andamento per periodo'; chart.append(title);
+  if (rows.length > 50) { const note = document.createElement('p'); note.textContent = 'Sono mostrati i 50 periodi più recenti.'; chart.append(note); }
+  const list = document.createElement('ol'); list.className = 'chart-list';
+  for (const row of data) {
+    const item = document.createElement('li'); const label = document.createElement('span');
+    label.textContent = `${formatDate(row.period_start)} – ${formatDate(row.period_end)} · ${row.kind === 'cold' ? 'Fredda' : 'Calda'}`;
+    const bar = document.createElement('span'); bar.className = 'chart-bar'; bar.style.width = `${max > 0 ? Math.max(0, Number(row.amount) / max * 100) : 0}%`;
+    const value = document.createElement('strong'); value.textContent = `${formatAmount(row.amount)} m³`;
+    item.append(label, bar, value); list.append(item);
+  }
+  chart.append(list); chart.hidden = false;
+}
 async function run(action) { notify(); try { await action(); } catch (error) {
   if (state.token) setEmpty('Impossibile caricare i dati', error.message || 'Controlla la connessione e riprova.', { label: 'Riprova', run: () => run(action) });
   else notify(error.message || 'Operazione non riuscita. Riprova.');
@@ -193,6 +254,7 @@ $('login-form').addEventListener('submit', event => {
   })().catch(error => { $('login-error').textContent = error.message || 'Accesso non riuscito. Riprova.'; $('login-error').hidden = false; });
 });
 $('logout').addEventListener('click', async () => {
+  if (permissions.isBusy() || buildingManager.isBusy()) { notify('Attendi il termine dell’operazione prima di uscire.'); return; }
   if (review.isBusy()) { notify('Attendi il termine dell’operazione prima di uscire.'); return; }
   if (review.hasUnsaved() && !globalThis.confirm('Ci sono modifiche non salvate. Vuoi uscire?')) return;
   const token = state.token; signOut(); notify();
@@ -210,5 +272,8 @@ $('kind').addEventListener('change', renderRows);
 $('unit').addEventListener('change', renderRows);
 $('period').addEventListener('change', renderRows);
 $('open-review').addEventListener('click', () => { $('dashboard-main').hidden = true; $('review-panel').hidden = false; review.open(); });
+$('open-permissions').addEventListener('click', () => { $('dashboard-main').hidden = true; $('permissions-panel').hidden = false; permissions.open(); });
+$('open-inventory').addEventListener('click', () => { $('dashboard-main').hidden = true; $('inventory-panel').hidden = false; inventory.open(); });
+$('open-buildings').addEventListener('click', () => { $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; buildingManager.open(); });
 globalThis.addEventListener?.('beforeunload', event => { if (review.hasUnsaved() || review.isBusy()) event.preventDefault(); });
 if (!validConfig()) notify('La connessione non è configurata. Contatta chi gestisce l’app.');

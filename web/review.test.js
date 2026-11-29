@@ -26,14 +26,19 @@ test('review keeps confirmation disabled until the corrected row is saved and ch
       { project_id: 'p', user_id: 'user', feature: 'water', permission: 'edit' },
     ] }), allRows: async table => ({
       water_imports: [{ id: 'd', source_name: 'foto.jpg', created_by: 'user', confirmed_at: null }],
-      water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: [row],
-    })[table], request: async (path, options) => {
+      water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: [row], water_import_documents: [],
+    })[table], uploadDocument: async () => ({ id: 'doc', filename: 'foto.png', media_type: 'image/png', storage_path: 'p/d/doc' }),
+    downloadDocument: async () => new Blob(['photo']), request: async (path, options) => {
       requests.push({ path, options });
       if (path.includes('/rpc/') && failConfirm) { failConfirm = false; throw new Error('conflict'); }
       return path.includes('/rpc/') ? 1 : [row];
     } });
     await review.open();
     await byText(root, 'foto.jpg').events.click();
+    const upload = walk(root).find(node => node.tagName === 'form' && node.className === 'document-upload');
+    walk(upload).find(node => node.type === 'file').files = [{ name: 'foto.png', type: 'image/png', size: 4 }];
+    await upload.events.submit({ preventDefault() {} });
+    assert.ok(byText(root, 'foto.png'));
     const form = walk(root).find(node => node.tagName === 'form' && node.className === 'review-row');
     const confirm = byText(root, 'Conferma importazione');
     const checkbox = walk(form).find(node => node.type === 'checkbox');
@@ -63,7 +68,7 @@ test('another member’s draft is displayed without edit or confirmation control
     const root = new Node('section');
     const review = createReview({ root, close() {}, context: () => ({ projectId: 'p', buildingId: 'b', userId: 'viewer', grants: [] }),
       allRows: async table => ({ water_imports: [{ id: 'd', source_name: 'altra.xlsx', created_by: 'owner', confirmed_at: null }],
-        water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: [{ id: 'r', source_row: 'A1' }] })[table],
+        water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: [{ id: 'r', source_row: 'A1' }], water_import_documents: [] })[table],
       request: async () => { throw new Error('unexpected mutation'); } });
     await review.open(); await byText(root, 'altra.xlsx').events.click();
     assert.equal(byText(root, 'Conferma importazione').disabled, true);

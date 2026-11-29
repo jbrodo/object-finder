@@ -101,13 +101,20 @@ def extract(raw):
             result['warnings'].append({'table': index, 'reason': 'empty_table'})
             continue
         headers = [cell.upper().strip() for cell in rows[0]]
-        units = [i for i, header in enumerate(headers) if header == 'APPARTAMENTO']
+        units = [i for i, header in enumerate(headers) if header in ('APPARTAMENTO', 'APP.', 'APP')]
         periods = [i for i, header in enumerate(headers) if header == 'ANNO']
         measures = []
         for i, header in enumerate(headers):
-            match = re.fullmatch(r'(AFS|ACS)(?:\s+LETTURA(?:\s*\(MC\))?)?(?:\s+((?:19|20)[0-9]{2}))?', header)
+            season = re.fullmatch(r'(AFS|ACS)\s+STAGIONE(?:\s+((?:\d{2}|\d{4})\s*[/\-]\s*(?:\d{2}|\d{4})|(?:19|20)\d{2}))?(?:\s*\((?:MC|M3|M³)\))?', header)
+            simple = re.fullmatch(r'(AFS|ACS)(?:\s+((?:19|20)[0-9]{2}))?', header)
+            reading = re.match(r'^(AFS|ACS)\s+LETTURA(?:\s|\(|$)', header)
+            match = season or simple or reading
             if match:
-                measures.append((i, 'cold' if match.group(1) == 'AFS' else 'hot', match.group(2)))
+                period = (season or simple).group(2) if season or simple else None
+                measures.append((i, 'cold' if match.group(1) == 'AFS' else 'hot',
+                                 re.sub(r'\s+', '', period) if period else None, bool(reading)))
+        direct_kinds = {kind for _, kind, _, reading in measures if not reading}
+        measures = [measure for measure in measures if not measure[3] or measure[1] not in direct_kinds]
         if len(units) != 1 or len(periods) > 1 or not measures:
             result['warnings'].append({'table': index, 'reason': 'unrecognized_headers'})
             continue
@@ -119,11 +126,14 @@ def extract(raw):
             if not unit or unit.upper() == 'APPARTAMENTO':
                 result['warnings'].append({'table': index, 'row': row_number, 'reason': 'missing_or_repeated_unit'})
                 continue
-            for col, kind, year in measures:
+            for col, kind, year, reading in measures:
                 raw_amount = cells[col]
-                amount = parse_amount(raw_amount)
+                parsed_amount = parse_amount(raw_amount)
+                amount = None if reading else parsed_amount
                 warnings = ['ocr_requires_review']
-                if amount is None:
+                if reading:
+                    warnings.append('meter_reading_not_consumption')
+                if parsed_amount is None:
                     warnings.append('invalid_or_missing_amount')
                 if unit.upper() == 'Z':
                     warnings.append('possible_aggregate_or_placeholder')

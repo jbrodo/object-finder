@@ -77,7 +77,44 @@ privato con accesso coerente con le autorizzazioni; definire conservazione ed el
 immagini. Il caricamento diretto verso Storage può evitare il passaggio di file grandi attraverso
 una funzione Vercel.
 
-### Unlimited-OCR 2: valutazione e prova locale
+### Docling: motore locale scelto
+
+Il confronto sulle fotografie disponibili è documentato in [BENCHMARK_OCR_ACQUA.md](BENCHMARK_OCR_ACQUA.md).
+Docling è il motore scelto per la prima integrazione sperimentale; la prova ha evidenziato valori
+ambiguamente riconosciuti, quindi è sempre necessaria la revisione dell'operatore.
+
+L'estrattore `backend/scripts/water_docling.py` usa Docling, TableFormer e RapidOCR su CPU, senza
+servizi remoti. L'ambiente di prova utilizza Python 3.12 e `docling==2.154.0`; installare prima
+PyTorch per CPU e Docling in un ambiente virtuale isolato, quindi scaricare una volta i modelli:
+
+```bash
+docling-tools models download layout tableformer rapidocr --output-dir /percorso/privato/modelli-docling
+```
+
+Scaricare i modelli richiede rete; l'elaborazione dei documenti è locale e richiede la cartella
+dei modelli già disponibili. Preparare una directory privata per gli output e, ad esempio:
+
+```bash
+umask 077
+python3 backend/scripts/water_docling.py foto.jpg --models /percorso/privato/modelli-docling --rotate 90 > /percorso/privato/candidati.json
+```
+
+La rotazione è antioraria; scegliere quella adatta all'immagine. Le colonne stagionali sono
+proposte come consumi, mentre letture, importi e riscaldamento non lo sono. Le celle con testo
+aggiuntivo rimangono vuote come consumo e conservano il valore originale. Date precise e
+associazione all'unità sono da verificare; tutte le righe OCR richiedono revisione. L'estrazione
+non salva su Supabase e non invia l'immagine in rete. Documenti, cache e candidati contengono dati
+personali: conservarli in percorsi privati.
+
+Le tabelle non riconosciute, le celle unite nelle colonne importanti e le righe senza unità sono
+segnalate in `warnings`; `water_stage.py` blocca la creazione della bozza finché esistono avvisi
+di tabella, per evitare omissioni silenziose. La riga finale unita viene esclusa se è indicata
+esplicitamente come totale o se continua una dicitura `Totali` riconosciuta nella riga precedente;
+una riga unita senza tale evidenza resta bloccata. Se Docling accoda `Totali` al codice
+dell'ultimo appartamento, il testo originale rimane nella bozza e l'operatore deve controllare
+l'associazione. Web e Android non avviano ancora Docling direttamente.
+
+### Unlimited-OCR 2: alternativa valutata
 
 [Unlimited-OCR](https://github.com/baidu/Unlimited-OCR) è il candidato da valutare. Il progetto
 documenta Unlimited-OCR 2 con server SGLang e API compatibile con chat completions; l'esempio di
@@ -103,12 +140,19 @@ python3 backend/scripts/water_ocr.py foto.jpg > testo-ocr.txt
 python3 backend/scripts/water_ocr_table.py testo-ocr.txt > candidati-ocr.json
 ```
 
-L'adattatore riconosce intestazioni `APPARTAMENTO`, `ANNO` e colonne AFS/ACS, eventualmente con
-anno a quattro cifre. Mantiene testo numerico originale e posizione logica nella tabella; non
+L'adattatore riconosce `APPARTAMENTO` o `APP.`, `ANNO` e colonne AFS/ACS, comprese le colonne
+`AFS STAGIONE` e `ACS STAGIONE` con sigle come `23/24`. Le fotografie fornite mostrano letture
+del contatore, volumi stagionali, costi in euro e riscaldamento: solo i volumi stagionali sono
+proposti come consumo. Se è disponibile soltanto una colonna `LETTURA`, il valore originale viene
+conservato, ma il consumo rimane vuoto e richiede verifica; non si assume che rappresenti un
+consumo del periodo. Importi e riscaldamento non sono consumi d'acqua. Mantiene testo numerico
+originale e posizione logica nella tabella; non
 deduce date e contrassegna **tutti** i valori OCR da controllare. Salta tabelle con celle unite,
 righe disallineate e intestazioni non riconosciute, segnalando il motivo. Non crea righe in
 Supabase; i file prodotti possono contenere dati personali. I test usano tabelle sintetiche e
-simulano il server: una prova reale e una valutazione su fotografie rappresentative restano da fare.
+simulano il server. Le due fotografie fornite sono state esaminate visivamente per definire le
+intestazioni, ma non sono ancora state elaborate dal modello: servono un server locale funzionante
+e una prova reale per misurare riconoscimento, orientamento e qualità delle tabelle.
 Le istruzioni upstream richiedono anche codice del modello eseguito con `trust_remote_code`:
 verificare provenienza e versione prima di installarlo in un ambiente isolato.
 
@@ -137,7 +181,7 @@ per fasi permette di verificare modello e calcoli sul web prima di completare tu
 
 ### Prima web app: consultazione
 
-La directory `web/` contiene una prima interfaccia di sola lettura: login con l'account Supabase,
+La directory `web/` contiene login con l'account Supabase,
 selezione progetto ed edificio, filtri per tipo d'acqua, appartamento e intervallo, e tabella dei
 consumi. La tabella indica l'ultima modifica e, per chi ha anche `water/import`, la fonte registrata;
 in assenza di permesso o dati la fonte è indicata come non disponibile. I filtri sono applicati ai
@@ -154,17 +198,29 @@ Per una futura distribuzione Vercel collegata al repository: impostare Root Dire
 Command `npm run build` e Output Directory `dist`, con le variabili pubbliche `PUBLIC_SUPABASE_URL`
 e `PUBLIC_SUPABASE_ANON_KEY`. La build incorpora questi valori nel sito visibile ai visitatori:
 non usare credenziali privilegiate. Non è ancora stata effettuata una distribuzione né una prova
-end-to-end con Supabase reale. Grafici, caricamento dei documenti e gestione permessi non sono ancora
-disponibili nell'interfaccia web.
+end-to-end con Supabase reale. L'interfaccia permette di gestire gli edifici, abilitare le funzioni
+e assegnare i permessi ai membri (owner/admin); mostra un grafico per appartamento e una prima
+analisi inventario dei luoghi collegati all'edificio. L'analisi inventario richiede la relativa
+funzione attiva e il permesso `inventory_analytics/view`.
 
 La revisione web elenca le bozze già create per l'edificio: chi le ha create può correggere ogni
 riga, creare gli appartamenti mancanti (con `water/edit`), escludere righe e contrassegnarle come
 controllate. La conferma richiede `water/view`, `water/import` e `water/edit`; gli altri membri
 autorizzati alle importazioni vedono le bozze altrui in sola lettura. La migration 022 verifica
 atomicamente che i valori confermati siano quelli revisionati, anche se un'altra scheda li modifica.
-La schermata mostra il testo estratto ma non ancora l'immagine o il file originale: per il confronto
-occorre avere il documento a disposizione separatamente. La creazione delle bozze avviene ancora
-tramite gli strumenti locali documentati sotto; la revisione non avvia direttamente Excel o OCR.
+La migration 023 aggiunge un bucket privato Supabase per documenti fino a 6 MiB: le immagini JPEG e
+PNG possono essere visualizzate nella revisione web; PDF e XLSX possono essere scaricati. Solo i
+membri con `water/view` e `water/import` possono consultarli; l'autore della bozza può allegarli
+prima della conferma. La creazione delle bozze avviene ancora tramite gli strumenti locali
+documentati sotto; la revisione non avvia direttamente Excel o OCR. Un caricamento interrotto dopo
+la registrazione del documento può lasciare un riferimento senza file: la schermata segnala che il
+documento non è disponibile; la pulizia dei riferimenti orfani resta da implementare.
+
+Su Android, Impostazioni → Progetto → Consumi d'acqua apre la consultazione online; gli utenti con
+permesso di importazione possono aprire le bozze, correggerle e confermarle, e allegare o mostrare
+foto JPEG/PNG. Serve connessione: non è prevista una cache offline dei consumi. L'importazione
+automatica da foto/Excel resta separata, e il comportamento su dispositivi reali non è stato ancora
+verificato.
 
 ## Fasi di realizzazione
 
@@ -187,7 +243,7 @@ La migration 020 aggiunge bozze di importazione e righe modificabili con nome de
 riferimento alla riga. `confirm_water_import` verifica i permessi `view`, `import` ed `edit` e
 conferma atomicamente tutte le righe complete, mantenendo il collegamento ai consumi creati. Un
 duplicato annulla la conferma; le righe confermate restano immutabili. La migration fornisce solo
-la base dati: il nome del file non equivale alla conservazione del documento originale.
+la base dati: la conservazione del documento originale è introdotta dalla 023.
 
 È disponibile un primo estrattore locale per il formato Excel del repository di riferimento:
 
@@ -201,8 +257,10 @@ dati a Supabase e non crea ancora bozze automaticamente: date iniziali e finali 
 in revisione, perché sigle come `18-20` non stabiliscono date precise. Le celle con formule vengono
 segnalate: l'estrattore legge il valore eventualmente memorizzato nel file, senza ricalcolarlo.
 Il JSON può contenere dati dell'edificio: conservarlo in un percorso privato. Le intestazioni
-supportate sono `APPARTAMENTO`, `ANNO`, `AFS LETTURA` e `ACS LETTURA (MC)`; altri formati devono
-essere mappati o supportati in seguito.
+supportate sono `APPARTAMENTO`, `ANNO`, `AFS STAGIONE`, `ACS STAGIONE`, `AFS LETTURA` e
+`ACS LETTURA (MC)`. Le colonne `LETTURA` conservano il valore originale ma non precompilano
+il consumo, che va verificato; le colonne stagionali hanno priorità. Altri formati devono essere
+mappati o supportati in seguito.
 
 La migration 021 e `backend/scripts/water_stage.py` consentono di inviare questi candidati come
 **bozza**, senza confermare i consumi. Servono le migration fino alla 021, un progetto e un edificio

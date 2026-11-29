@@ -88,8 +88,11 @@ def extract(file):
                 result['warnings'].append({'sheet': title, 'reason': 'foglio vuoto'})
                 continue
             headers = {cell_value(c, shared).strip().upper(): column(c) for c in rows[0].findall('s:c', NS)}
-            choices = [('AFS LETTURA', 'cold'), ('ACS LETTURA (MC)', 'hot')]
-            measures = [(headers[key], kind) for key, kind in choices if headers.get(key)]
+            choices = [('AFS STAGIONE', 'cold', False), ('ACS STAGIONE', 'hot', False),
+                       ('AFS LETTURA', 'cold', True), ('ACS LETTURA (MC)', 'hot', True)]
+            measures = [(headers[key], kind, reading) for key, kind, reading in choices if headers.get(key)]
+            direct_kinds = {kind for _, kind, reading in measures if not reading}
+            measures = [measure for measure in measures if not measure[2] or measure[1] not in direct_kinds]
             if not headers.get('APPARTAMENTO') or not measures:
                 result['warnings'].append({'sheet': title, 'reason': 'intestazioni non riconosciute'})
                 continue
@@ -99,14 +102,17 @@ def extract(file):
                 if not unit:
                     continue
                 period = cell_value(cells.get(headers.get('ANNO')), shared).strip()
-                for col, kind in measures:
+                for col, kind, reading in measures:
                     cell = cells.get(col)
                     raw = cell_value(cell, shared)
-                    amount = number(raw)
+                    parsed_amount = number(raw)
+                    amount = None if reading else parsed_amount
                     warnings = []
+                    if reading:
+                        warnings.append('meter_reading_not_consumption')
                     if unit.upper() == 'Z':
                         warnings.append('possible_aggregate_or_placeholder')
-                    if amount is None:
+                    if parsed_amount is None:
                         warnings.append('invalid_or_missing_amount')
                     if not period:
                         warnings.append('missing_period')
@@ -115,7 +121,7 @@ def extract(file):
                     address = cell.get('r') if cell is not None else col + row.get('r', '?')
                     result['rows'].append({'source_row': f'{title}!{address}', 'unit_label': unit,
                                            'kind': kind, 'period_label': period, 'period_start': None,
-                                           'period_end': None, 'amount': amount, 'warnings': warnings})
+                                           'period_end': None, 'raw_amount': raw, 'amount': amount, 'warnings': warnings})
         return result
 
 
