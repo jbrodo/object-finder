@@ -1,7 +1,7 @@
 import { renderMembers, memberError, roleLabel } from './members.js';
 
 const node = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
-const labels = { water: 'Consumi acqua', inventory_analytics: 'Analisi inventario' };
+const labels = { water: 'Consumi d’acqua', inventory_analytics: 'Analisi inventario' };
 const actions = { view: 'Consulta', import: 'Importa', edit: 'Modifica', manage: 'Gestisce' };
 // Permissions each feature actually checks (RLS in migrations 018–023), with what they allow.
 export const FEATURE_ACTIONS = {

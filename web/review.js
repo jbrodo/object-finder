@@ -51,7 +51,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     field.value = value || ''; field.required = true; return field;
   }
   // One back link per view: the draft goes back to the list, the list back to the dashboard.
-  function clearRoot(title, description, back = makeButton('Consumi', leave, 'button text review-back')) {
+  function clearRoot(title, description, back = makeButton('Consumi d’acqua', leave, 'button text review-back')) {
     root.replaceChildren();
     root.append(back);
     root.append(el('h1', title));
@@ -166,7 +166,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         const published = publishSummary(rows);
         clearUrls(); dirty.clear(); checked.clear();
         clearRoot('Consumi pubblicati', `Hai pubblicato ${published}. Li vede chi ha il permesso «Consulta».`);
-        root.append(makeButton('Vai ai consumi', () => { epoch++; close(); }, 'button primary'));
+        root.append(makeButton('Vai ai consumi d’acqua', () => { epoch++; close(); }, 'button primary'));
       } catch (error) {
         publishNote.className = 'publish-note error'; publishNote.setAttribute('role', 'alert'); publishNote.textContent = confirmError(error);
         publishNote.focus?.();

@@ -71,7 +71,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     assert.ok(findText(elements.results).includes('12,5'));
     assert.ok(findText(elements.results).includes('A1'));
     assert.ok(findText(elements.results).includes('prospetto.xlsx'));
-    assert.equal(elements['open-review'].textContent, 'Importa e rivedi · 1 bozza da rivedere');
+    assert.equal(elements['open-review'].textContent, 'Importa e rivedi · 1 di altri');
     assert.ok(findText(elements.results).includes('Foglio «Foglio 1» · cella E2'));
     elements.unit.value = 'unit'; elements.unit.events.change();
     assert.ok(findText(elements['water-chart']).includes('12,5 m³'));
@@ -89,7 +89,8 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     await settle();
     // Without water access the page opens on the objects, always available to members.
     assert.equal(elements['water-filters'].hidden, true);
-    assert.equal(elements['dashboard-title'].textContent, 'Oggetti');
+    assert.equal(elements['dashboard-title'].textContent, 'Casa'); // the heading names the project
+    assert.equal(elements['product-label'].textContent, 'Oggetti');
     assert.equal(elements['objects-home'].hidden, false);
     assert.equal(elements.sections.hidden, true);
     assert.ok(findText(elements['objects-home']).includes('Casa › Cantina'));
@@ -99,12 +100,13 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     elements['login-form'].events.submit({ preventDefault() {}, submitter: new Element() }); await settle();
     assert.equal(elements['tab-inventory'].hidden, false); assert.equal(elements['tab-water'].hidden, true);
     elements['tab-inventory'].events.click(); await settle();
-    assert.equal(elements['dashboard-title'].textContent, 'Analisi inventario');
+    assert.equal(elements['dashboard-title'].textContent, 'Casa');
     assert.equal(elements['water-view'].hidden, true);
     assert.equal(elements['inventory-home'].hidden, false);
     assert.ok(findText(elements['inventory-home']).includes('Oggetti nel progetto'));
     assert.ok(findText(elements['inventory-filters']).includes('Casa › Cantina'));
-    assert.equal(elements['product-label'].textContent, 'Inventario');
+    assert.equal(elements['product-label'].textContent, 'Analisi inventario');
+    assert.equal(globalThis.document.title, 'Analisi inventario · Object Finder');
   } finally {
     delete globalThis.document; delete globalThis.Option; delete globalThis.fetch;
     await rm(dir, { recursive: true, force: true });

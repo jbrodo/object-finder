@@ -24,7 +24,7 @@ test('explicit member grants are saved and a rejected change is reversed', async
         calls.push({ path, options }); if (reject) throw new Error('denied'); return [{}];
       } });
     await ui.open();
-    const check = walk(root).find(n => n.attributes['aria-label'] === 'Consulta: a@example.com · Consumi acqua');
+    const check = walk(root).find(n => n.attributes['aria-label'] === 'Consulta: a@example.com · Consumi d’acqua');
     check.checked = true; await check.events.change();
     assert.equal(JSON.parse(calls[0].options.body).permission, 'view');
     reject = true; check.checked = false; await check.events.change();
@@ -155,7 +155,7 @@ test('members without access are flagged and new accounts can get «Consulta» r
     const warnings = walk(root).filter(n => n.className === 'member-warning');
     assert.equal(warnings.length, 1);
     assert.equal(byLabel(root, 'Importa: b@example.com · Analisi inventario'), undefined);
-    assert.ok(byLabel(root, 'Gestisce: b@example.com · Consumi acqua'));
+    assert.ok(byLabel(root, 'Gestisce: b@example.com · Consumi d’acqua'));
     assert.ok(text(root).includes('Gestisce: elimina appartamenti e consumi registrati'));
     const form = walk(root).find(n => n.tag === 'form');
     walk(form).find(n => n.tag === 'input' && n.type === 'email').value = 'nuova@example.com';

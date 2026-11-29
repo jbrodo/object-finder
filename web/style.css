@@ -398,3 +398,14 @@ h1, h2, h3 { text-wrap: balance; }
 .document-attach { margin-top: 12px; }
 .document-attach > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: #1f5f8b; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Section tabs: shorter names on phones so every tab fits. */
+.tab-short { display: none; }
+@media (max-width: 480px) { .tab-long { display: none; } .tab-short { display: inline; } .section-tab { padding: 10px 12px; } }
+/* Destructive text actions read as such everywhere. */
+.button.text.danger { color: #8c1d18; }
+.button.text.danger:hover { background: #ffdad6; }
+/* The section name in the top bar stays on one line; heading actions keep a gap when they wrap. */
+.product-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.page-heading > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 480px) { .product-label { display: none; } }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { reviewRow, canReview, periodGroups, validPeriod, unitGroups, unitChanges, NEW_UNIT } from './review-domain.js';
+import { draftCount, reviewRow, canReview, periodGroups, validPeriod, unitGroups, unitChanges, NEW_UNIT } from './review-domain.js';
 import { confirmError, publishSummary, reviewProgress } from './review-domain.js';
 
 test('review validation preserves decimals and rejects invalid periods', () => {
@@ -71,4 +71,10 @@ test('the confirmation states what is published and what still blocks it', () =>
   assert.match(confirmError({ code: '40001' }), /Ricarica la bozza/);
   assert.match(confirmError({ code: '23505' }), /righe doppie/);
   assert.match(confirmError(new Error('offline')), /connessione/);
+});
+
+test('the draft count separates the person\'s own drafts from other people\'s', () => {
+  assert.equal(draftCount([{ created_by: 'me' }], 'me'), '1 tua bozza');
+  assert.equal(draftCount([{ created_by: 'me' }, { created_by: 'me' }, { created_by: 'x' }], 'me'), '2 tue bozze, 1 di altri');
+  assert.equal(draftCount([{ created_by: 'x' }, { created_by: 'y' }], 'me'), '2 di altri');
 });

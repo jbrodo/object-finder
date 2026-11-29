@@ -123,3 +123,13 @@ export const WARNING_FIELDS = {
   meter_reading_not_consumption: 'amount', invalid_or_missing_amount: 'amount', formula_cached_value: 'amount',
   possible_aggregate_or_placeholder: 'unit', missing_period: 'period',
 };
+
+// Drafts waiting in a building, as the importer's button says it: only who created a draft can
+// review it, so other people's drafts are counted apart ("1 tua bozza, 2 di altri").
+export function draftCount(pending, userId) {
+  const mine = pending.filter(d => d.created_by === userId).length; const others = pending.length - mine;
+  const parts = [];
+  if (mine) parts.push(`${mine} ${mine === 1 ? 'tua bozza' : 'tue bozze'}`);
+  if (others) parts.push(`${others} di altri`);
+  return parts.join(', ');
+}

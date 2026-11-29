@@ -67,7 +67,7 @@ export function renderMembers({ request, project, projectName, userId, members, 
       select.addEventListener('change', () => act(async () => {
         await rpc(request, 'add_project_member', { p_project: project, p_email: member.email, p_role: select.value });
       }, 'Ruolo aggiornato.', () => { select.value = member.role; }));
-      const remove = button('Rimuovi', 'text', () => {
+      const remove = button('Rimuovi', 'text danger', () => {
         if (!globalThis.confirm(`Rimuovere ${member.email}? Non potrà più vedere il progetto e perderà i suoi permessi.`)) return;
         act(async () => { await rpc(request, 'remove_project_member', { p_project: project, p_user: member.user_id }); }, 'Membro rimosso.');
       });
@@ -115,7 +115,7 @@ export function renderMembers({ request, project, projectName, userId, members, 
       // Repeating the invite renews its 30-day validity (migration 013) before the email is sent.
       const resend = button(inviteExpired(invite) ? 'Rinnova' : 'Reinvia', 'text', () => act(() => addByEmail(invite.email, invite.role)));
       resend.setAttribute('aria-label', `Reinvia l’invito a ${invite.email}`);
-      const revoke = button('Revoca', 'text', () => {
+      const revoke = button('Revoca', 'text danger', () => {
         if (!globalThis.confirm(`Revocare l’invito a ${invite.email}?`)) return;
         act(async () => {
           const deleted = await request(`/rest/v1/project_invites?${new URLSearchParams({ id: `eq.${invite.id}`, project_id: `eq.${project}` })}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });

@@ -1,20 +1,21 @@
 import { canViewWater, formatAmount, formatDate, isPublicKey, sourceRef } from './domain.js';
 import { createReview } from './review.js';
-import { canReview } from './review-domain.js';
+import { canReview, draftCount } from './review-domain.js';
 import { createPermissions } from './permissions.js';
 import { createInventory } from './inventory-analytics.js';
 import { createBuildings } from './buildings.js';
 import { createObjects } from './objects.js';
 
 const $ = id => document.getElementById(id);
+const WATER = 'Consumi d’acqua';
 const sections = new Map(); // project id → section chosen in this session
 const state = { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
 const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value,
   userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
-    $('review-panel').hidden = true; $('dashboard-main').hidden = false; $('product-label').textContent = 'Consumi'; run(loadConsumption);
+    $('review-panel').hidden = true; $('dashboard-main').hidden = false; $('product-label').textContent = WATER; run(loadConsumption);
   } });
 const permissions = createPermissions({ root: $('permissions-panel'), request, allRows, context: () => ({ projectId: $('project').value,
-  projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', userId: state.user.id, backLabel: $('dashboard-title').textContent }),
+  projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', userId: state.user.id, backLabel: HEADINGS[currentMode][0] }),
   close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
 const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('inventory-filters'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
 const objectsHome = createObjects({ root: $('objects-home'), controls: $('objects-filters'), context: () => ({ projectId: $('project').value }), allRows,
@@ -164,14 +165,19 @@ async function loadBuildings() {
   if (!buildings.length) { setEmpty('Nessun edificio', 'Aggiungi un edificio al progetto per consultare i consumi.'); return; }
   await loadConsumption();
 }
+// One name per section, the same in the tab, the top bar, back links and the browser tab. The
+// heading names the project: the tab already says which section is open.
 const HEADINGS = {
-  water: ['Consumi', 'Consumi d’acqua', 'Consulta i dati registrati per periodo e appartamento.'],
-  inventory: ['Inventario', 'Analisi inventario', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.'],
-  objects: ['Oggetti', 'Oggetti', 'Dove si trovano le cose del progetto, in elenco o sulla mappa.'],
+  water: [WATER, 'Consumi d’acqua registrati, per periodo e appartamento.'],
+  inventory: ['Analisi inventario', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.'],
+  objects: ['Oggetti', 'Dove si trovano le cose del progetto, in elenco o sulla mappa.'],
 };
+let currentMode = 'objects';
 function setMode(mode) {
-  const [product, title, subtitle] = HEADINGS[mode];
-  $('product-label').textContent = product; $('dashboard-title').textContent = title; $('dashboard-subtitle').textContent = subtitle;
+  const [section, subtitle] = HEADINGS[mode]; currentMode = mode;
+  const projectName = state.projects.find(p => p.id === $('project').value)?.name;
+  $('product-label').textContent = section; $('dashboard-title').textContent = projectName || section; $('dashboard-subtitle').textContent = subtitle;
+  document.title = `${section} · Object Finder`;
   $('water-filters').hidden = mode !== 'water'; $('water-view').hidden = mode !== 'water';
   $('inventory-home').hidden = mode !== 'inventory'; $('inventory-filters').hidden = mode !== 'inventory';
   $('objects-home').hidden = mode !== 'objects'; $('objects-filters').hidden = mode !== 'objects';
@@ -203,10 +209,11 @@ async function loadConsumption() {
   Object.assign(state, { units, rows, sourceRows, imports });
   const canImport = canReview(state.grants, projectId, state.user.id, 'import');
   $('open-review').hidden = !canImport; $('open-review').textContent = 'Importa e rivedi';
-  // The importer's main action sits in the heading and says how many drafts are waiting.
-  if (canImport) allRows('water_imports', { ...filters, confirmed_at: 'is.null', select: 'id' }).then(pending => {
+  // The importer's main action sits in the heading and says how many drafts are waiting for
+  // this person: only who created a draft can review it, so other people's drafts are counted apart.
+  if (canImport) allRows('water_imports', { ...filters, confirmed_at: 'is.null', select: 'id,created_by' }).then(pending => {
     if (generation !== state.generation || !pending.length) return;
-    $('open-review').textContent = `Importa e rivedi · ${pending.length} ${pending.length === 1 ? 'bozza' : 'bozze'} da rivedere`;
+    $('open-review').textContent = `Importa e rivedi · ${draftCount(pending, state.user.id)}`;
   }).catch(() => {});
   populateFilters(); setFiltersReady(rows.length > 0); renderRows();
 }
