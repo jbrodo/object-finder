@@ -51,8 +51,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     if (input.type === 'date') {
       // Empty, it says the check will appear; filled, it repeats the date in words.
       const words = () => longDate(input.value) || 'La data comparirà qui in parole.';
-      const echo = el('small', words(), 'date-echo'); echo.setAttribute('aria-hidden', 'true');
-      input.addEventListener('change', () => { echo.textContent = words(); });
+      // Read by screen readers too: the date in words is the check this hint exists for.
+      const echo = el('small', words(), input.value ? 'date-echo' : 'date-echo empty');
+      const update = () => { echo.textContent = words(); echo.className = input.value ? 'date-echo' : 'date-echo empty'; };
+      input.addEventListener('change', update); input.addEventListener('blur', update);
       label.append(echo);
     }
     return label;

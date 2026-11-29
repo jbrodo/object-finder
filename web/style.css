@@ -677,3 +677,11 @@ h1, h2, h3 { text-wrap: balance; }
 .season-summary { display: flex; flex-direction: column; }
 .season-summary > .season-foot { margin-top: auto; padding-top: 12px; }
 .season-coverage { margin: 12px 0 0; font-size: .9375rem; color: #293f4d; }
+/* Phones: the review's final action gets its own full-width row; the jump buttons pair above it. */
+@media (max-width: 480px) {
+  .review-footer-actions { flex-wrap: wrap; }
+  .review-footer-actions [data-confirm-import] { flex-basis: 100%; }
+}
+/* Compact review: the date in words wraps under its field, and the empty hint stays out of the way. */
+.review-rows.compact .date-echo { white-space: normal; }
+.review-rows.compact .date-echo.empty { display: none; }
