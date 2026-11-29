@@ -32,6 +32,7 @@ const polygons = (value, what) => {
   return value.map((item, i) => polygon(item, `${what} ${i + 1}`));
 };
 const KINDS = ['box', 'cantina', 'tecnico'];
+const ROOM_KINDS = { box: 'box auto', cantina: 'cantine', tecnico: 'locale tecnico' };
 function rooms(value) {
   if (value == null) return [];
   if (!Array.isArray(value) || value.length > MAX_POLYGONS * 2) throw new SiteModelError(`Locali: al massimo ${MAX_POLYGONS * 2}`);
@@ -131,7 +132,7 @@ export const unitsOfBlock = (block, units) => (block.section ? units.filter(unit
  * highlighted block (or 'garage'); `onSelect(id|null)` is called on click or Enter/Space.
  * `describe(id)` returns the accessible description of a block.
  */
-export function renderSiteModel(container, model, { level = 'ground', selected = null, onSelect = () => {}, describe = () => '' } = {}) {
+export function renderSiteModel(container, model, { level = 'ground', selected = null, onSelect = () => {}, describe = () => '', onRoom = () => {} } = {}) {
   const svgEl = (tag, attrs = {}) => { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
   const pts = (points, z = 0) => points.map(p => project(p, z).map(n => n.toFixed(1)).join(',')).join(' ');
   const h = model.floorHeight, depth = 3.2;
@@ -157,13 +158,18 @@ export function renderSiteModel(container, model, { level = 'ground', selected =
     svg.append(area);
     for (const lane of g.lanes) svg.append(svgEl('polygon', { points: pts(lane, -depth), class: 'garage-lane' }));
     for (const room of g.rooms) {
-      const shape = svgEl('polygon', { points: pts(room.outline, -depth), class: `garage-room ${room.kind}` });
+      const shape = svgEl('polygon', { points: pts(room.outline, -depth), class: `garage-room ${room.kind}`, tabindex: 0, role: 'img', 'aria-label': `${room.label}, ${ROOM_KINDS[room.kind]}` });
       const title = svgEl('title'); title.textContent = room.label; shape.append(title); svg.append(shape);
+      // Rooms too small for their name tell it on hover or focus, in the info line.
+      for (const type of ['mouseenter', 'focus']) shape.addEventListener(type, () => onRoom(room));
+      for (const type of ['mouseleave', 'blur']) shape.addEventListener(type, () => onRoom(null));
     }
     for (const room of g.rooms) {
       if (!room.label) continue;
       const [cx, cy] = project(centroid(room.outline), -depth);
-      const label = svgEl('text', { x: cx.toFixed(1), y: (cy + .6).toFixed(1), class: 'room-label', 'text-anchor': 'middle' }); label.textContent = room.label; svg.append(label);
+      const xs = room.outline.map(p => project(p, -depth)[0]);
+      const label = svgEl('text', { x: cx.toFixed(1), y: cy.toFixed(1), class: 'room-label', 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'data-span': (Math.max(...xs) - Math.min(...xs)).toFixed(1) });
+      label.textContent = room.label; svg.append(label);
     }
     if (g.ramp) svg.append(svgEl('polygon', { points: pts(g.ramp, -depth / 2), class: 'garage-ramp' }));
     // Ground level as an outline only, so the garage beneath reads through it.
@@ -217,7 +223,25 @@ export function renderSiteModel(container, model, { level = 'ground', selected =
     svg.append(label);
   }
   container.replaceChildren(svg);
+  fitLabels(svg);
   return svg;
+}
+
+// Labels keep a readable size on screen whatever the drawing's width: font sizes are set in
+// drawing units from the rendered scale. A room's name shows only when it fits inside the room;
+// otherwise its tooltip and the info line still name it.
+export const LABEL_PX = { block: 13, room: 12 };
+export function labelSize(px, scale) { return scale > 0 ? px / scale : px; }
+export function roomLabelFits(text, spanUnits, scale, px = LABEL_PX.room) { return spanUnits * scale >= text.length * px * 0.56 + 8; }
+export function fitLabels(svg) {
+  const view = svg.viewBox?.baseVal; const width = svg.getBoundingClientRect?.().width;
+  if (!view?.width || !width) return;
+  const scale = width / view.width;
+  for (const label of svg.querySelectorAll('.block-label')) label.style.fontSize = `${labelSize(LABEL_PX.block, scale).toFixed(2)}px`;
+  for (const label of svg.querySelectorAll('.room-label')) {
+    label.style.fontSize = `${labelSize(LABEL_PX.room, scale).toFixed(2)}px`;
+    label.style.display = roomLabelFits(label.textContent, Number(label.getAttribute('data-span')), scale) ? '' : 'none';
+  }
 }
 
 // A small fictional complex, used as the starting point in the editor and in tests.
@@ -253,6 +277,8 @@ export function mountSiteView(container, model, { describe = () => '', onSelect 
   });
   const info = el('p', '', 'site-info'); info.setAttribute('aria-live', 'polite');
   const drawing = el('div', null, 'site-drawing');
+  // Re-fit the labels when the drawing changes width (window resize, phone rotation).
+  if (globalThis.ResizeObserver) new ResizeObserver(() => { const svg = drawing.querySelector('svg'); if (svg) fitLabels(svg); }).observe(drawing);
   if (levels.length > 1) bar.append(switcher);
   bar.append(info); container.replaceChildren(bar, drawing);
   function choose(id, notify = true) {
@@ -260,7 +286,8 @@ export function mountSiteView(container, model, { describe = () => '', onSelect 
   }
   function draw() {
     for (const [key, b] of buttons) b.setAttribute('aria-pressed', String(level === key));
-    renderSiteModel(drawing, model, { level, selected: current, describe, onSelect: id => choose(id) });
+    renderSiteModel(drawing, model, { level, selected: current, describe, onSelect: id => choose(id),
+      onRoom: room => { info.textContent = room ? `${room.label} · ${ROOM_KINDS[room.kind]}` : [model.garage.label, describe('garage')].filter(Boolean).join(' · '); } });
     const block = model.blocks.find(b => b.id === current);
     info.textContent = level === 'garage' ? [model.garage.label, describe('garage')].filter(Boolean).join(' · ')
       : block ? [block.label, describe(block.id)].filter(Boolean).join(' · ') : 'Scegli una scala per vederne i dati.';

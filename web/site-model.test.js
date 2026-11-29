@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { drawOrder, EXAMPLE_MODEL, formatSiteModel, hipRoof, parseSiteModel, project, SiteModelError, unitsOfBlock, visibleWalls } from './site-model.js';
+import { drawOrder, EXAMPLE_MODEL, formatSiteModel, hipRoof, labelSize, roomLabelFits, parseSiteModel, project, SiteModelError, unitsOfBlock, visibleWalls } from './site-model.js';
 
 test('the example model is valid and keeps its shapes', () => {
   const model = parseSiteModel(JSON.stringify(EXAMPLE_MODEL));
@@ -69,4 +69,11 @@ test('a hip roof runs its ridge along the longer side and needs a rectangle', ()
   model.blocks[2].roofBase = [[6, 32], [34, 32], [34, 56], [6, 56]];
   assert.equal(parseSiteModel(model).blocks[2].roofBase.length, 4, 'a stepped footprint takes a hip roof on its rectangle');
   model.blocks[2].roof = 'cupola'; assert.throws(() => parseSiteModel(model), /flat o hip/);
+});
+
+test('labels keep at least 12 px on screen and room names show only where they fit', () => {
+  assert.equal(labelSize(12, 4), 3, 'a drawing shown at 4 px per unit needs 3-unit text for 12 px');
+  assert.equal(labelSize(12, 0.5), 24);
+  assert.equal(roomLabelFits('Box 2–8', 20, 4), true);
+  assert.equal(roomLabelFits('Centrale termica', 6, 4), false);
 });

@@ -490,7 +490,7 @@ h1, h2, h3 { text-wrap: balance; }
 .site-model .wall.light { fill: #f4ecdc; }
 .site-model .floor-line { stroke: #c8b99c; stroke-width: .7; }
 .site-model .roof { fill: #d3e4d6; stroke: #9fb8a5; stroke-width: 1; }
-.site-model .block-label { font: 600 3.2px Roboto, system-ui, sans-serif; fill: #172b3a; pointer-events: none; }
+.site-model .block-label { font: 600 3.2px Roboto, system-ui, sans-serif; paint-order: stroke; stroke: rgb(255 255 255 / .85); stroke-width: .25em; stroke-linejoin: round; fill: #172b3a; pointer-events: none; }
 .site-block { cursor: pointer; outline: none; }
 .site-block:hover .roof { fill: #e3eee5; }
 .site-block.selected .roof { fill: #cde5ff; stroke: #1f5f8b; stroke-width: 2; }
@@ -517,7 +517,7 @@ h1, h2, h3 { text-wrap: balance; }
 .site-model .garage-room.box { fill: #e6ebee; }
 .site-model .garage-room.cantina { fill: #efe6d3; }
 .site-model .garage-room.tecnico { fill: #d9dee8; stroke-dasharray: 2 1.5; }
-.site-model .room-label { font: 500 1.9px Roboto, system-ui, sans-serif; fill: #293f4d; pointer-events: none; }
+.site-model .room-label { font: 500 1.9px Roboto, system-ui, sans-serif; paint-order: stroke; stroke: rgb(255 255 255 / .8); stroke-width: .25em; stroke-linejoin: round; fill: #293f4d; pointer-events: none; }
 .site-model .roof.back { fill: #bfd5c5; }
 .site-model .roof.front { fill: #cfe1d3; }
 .site-model .roof.front.light { fill: #e0ece3; }
@@ -614,3 +614,4 @@ h1, h2, h3 { text-wrap: balance; }
   .selection-clear .button { padding-left: 0; }
 }
 .water-filters.has-model .more-filters { align-self: end; min-height: 44px; }
+.site-model .garage-room:hover, .site-model .garage-room:focus-visible { stroke: #1f5f8b; stroke-width: 2; outline: none; }
