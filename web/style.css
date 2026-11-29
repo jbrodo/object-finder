@@ -78,7 +78,7 @@ td small { display: block; color: #526571; margin-top: 3px; }
 .building-form label { font-size: .875rem; font-weight: 600; }
 .building-form input, .building-form select { display: block; width: 100%; min-height: 44px; padding: 8px; margin-top: 6px; }
 .building-form button { justify-self: start; }
-#inventory-panel select { display: block; min-height: 44px; margin: 8px 0 24px; padding: 8px; }
+#inventory-panel select, .inventory-home select { display: block; min-height: 44px; margin: 8px 0 24px; padding: 8px; }
 .inventory-summary { display: grid; grid-template-columns: minmax(180px, 1fr) auto; gap: 10px 24px; max-width: 520px; }
 .inventory-summary dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .water-chart { margin: 0 0 24px; padding: 16px; background: #edf3f6; border-radius: 12px; }
@@ -115,3 +115,5 @@ td small { display: block; color: #526571; margin-top: 3px; }
   .review-fields, .add-unit-form, .unit-group { grid-template-columns: 1fr; }
   .review-footer, .draft-list li, .page-heading { align-items: flex-start; flex-direction: column; }
 }
+.water-filters { display: contents; }
+.inventory-home { margin-top: 32px; }

@@ -168,7 +168,9 @@ Progettare una sezione filtrabile per progetto, edificio e luogo, con un primo i
 L'edificio serve ai consumi d'acqua: oggetti e luoghi non lo richiedono e nessuna tabella
 dell'inventario vi fa riferimento. L'analisi inventario si fa per luogo (con i luoghi al suo interno)
 o sull'intero progetto; se un edificio è collegato a un luogo, il suo nome compare accanto a quel
-luogo. Nel web il pannello «Edifici» compare solo con la funzione consumi acqua attiva. Inventario e
+luogo. Nel web il pannello «Edifici» compare solo con la funzione consumi acqua attiva, e la pagina
+parte dalla parte attiva del progetto: i consumi se l'utente li può consultare, altrimenti l'analisi
+inventario (senza filtri dei consumi); senza nessuna delle due spiega come attivarle. Inventario e
 consumi restano grandezze distinte: eventuali correlazioni richiedono una domanda specifica e dati
 adeguati.
 

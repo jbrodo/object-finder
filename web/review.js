@@ -42,7 +42,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   function clearRoot(title, description) {
     root.replaceChildren();
-    root.append(makeButton('Torna ai consumi', leave, 'button text review-back'));
+    root.append(makeButton('Indietro', leave, 'button text review-back'));
     root.append(el('h1', title));
     root.append(el('p', description, 'review-lead'));
     const message = el('p', '', 'review-status'); message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite'); message.setAttribute('data-review-status', ''); root.append(message);
@@ -67,7 +67,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         entry.append(button, el('span', item.created_by === contextSnapshot.userId ? 'Da rivedere' : 'Creata da un altro membro · sola lettura', 'draft-meta')); list.append(entry);
       }
       root.append(list);
-    } catch { if (current === epoch) status('Impossibile caricare le importazioni. Torna ai consumi e riprova.', true); }
+    } catch { if (current === epoch) status('Impossibile caricare le importazioni. Torna indietro e riprova.', true); }
   }
   async function loadDraft(item) {
     const current = ++epoch; clearUrls(); draft = item; dirty.clear(); checked.clear();
@@ -110,7 +110,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         const snapshot = rows.map(({ id, unit_id, kind, period_start, period_end, amount }) => ({ id, unit_id, kind, period_start, period_end, amount }));
         await request('/rest/v1/rpc/confirm_water_import_reviewed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: draft.id, p_rows: snapshot }) });
         clearUrls(); dirty.clear(); checked.clear(); clearRoot('Importazione confermata', 'I consumi sono stati registrati.');
-        root.append(makeButton('Torna ai consumi', () => { epoch++; close(); }, 'button primary'));
+        root.append(makeButton('Indietro', () => { epoch++; close(); }, 'button primary'));
       } catch { status('Impossibile confermare. Controlla duplicati, permessi o modifiche in un’altra scheda; poi ricarica la bozza e riprova.', true); }
       finally { busy = false; syncConfirm(); }
     }, 'button primary');

@@ -10,7 +10,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
   let epoch = 0, busy = false;
   async function open() {
     const current = ++epoch, project = context().projectId; root.replaceChildren();
-    const back = make('button', 'Torna ai consumi'); back.type = 'button'; back.className = 'button text review-back';
+    const back = make('button', 'Indietro'); back.type = 'button'; back.className = 'button text review-back';
     back.addEventListener('click', () => { if (!busy) { epoch++; close(); } }); root.append(back, make('h1', 'Edifici'));
     root.append(make('p', 'Gli edifici servono ai consumi d’acqua. Collegarli a un luogo è facoltativo: l’analisi inventario lo indicherà accanto a quel luogo.'));
     const status = make('p', 'Caricamento…'); status.setAttribute('role', 'status'); root.append(status);
@@ -54,7 +54,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
         });
         return form;
       }
-    } catch { if (current === epoch) status.textContent = 'Impossibile caricare gli edifici. Torna ai consumi e riprova.'; }
+    } catch { if (current === epoch) status.textContent = 'Impossibile caricare gli edifici. Torna indietro e riprova.'; }
   }
   return { open, isBusy: () => busy, invalidate() { epoch++; root.replaceChildren(); } };
 }

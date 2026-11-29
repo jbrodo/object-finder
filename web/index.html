@@ -28,17 +28,22 @@
     </section>
     <section id="dashboard" hidden aria-labelledby="dashboard-title">
       <div id="dashboard-main">
-      <div class="page-heading"><div><h1 id="dashboard-title">Consumi d’acqua</h1><p>Consulta i dati registrati per periodo e appartamento.</p></div><div><button id="open-buildings" class="button outlined" type="button" hidden>Edifici</button> <button id="open-inventory" class="button outlined" type="button" hidden>Analisi inventario</button> <button id="open-permissions" class="button outlined" type="button" hidden>Membri e permessi</button></div></div>
-      <div class="filters" aria-label="Filtri dei consumi">
+      <div class="page-heading"><div><h1 id="dashboard-title">Consumi d’acqua</h1><p id="dashboard-subtitle">Consulta i dati registrati per periodo e appartamento.</p></div><div><button id="open-buildings" class="button outlined" type="button" hidden>Edifici</button> <button id="open-inventory" class="button outlined" type="button" hidden>Analisi inventario</button> <button id="open-permissions" class="button outlined" type="button" hidden>Membri e permessi</button></div></div>
+      <div class="filters" aria-label="Filtri">
         <label>Progetto<select id="project"></select></label>
+        <div id="water-filters" class="water-filters">
         <label>Edificio<select id="building"></select></label>
         <label>Tipo di acqua<select id="kind" disabled><option value="all">Tutti</option><option value="cold">Acqua fredda</option><option value="hot">Acqua calda</option></select></label>
         <label>Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
         <label>Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
+        </div>
       </div>
+      <div id="water-view">
       <div class="section-heading"><div><h2>Consumi registrati</h2><p>Consumo nell’intervallo indicato, in metri cubi. Le date provengono dai dati registrati.</p></div><span id="count" class="count"></span></div>
       <div id="water-chart" class="water-chart" hidden></div>
       <p id="scroll-hint" class="scroll-hint" hidden>Per vedere tutte le colonne, scorri la tabella orizzontalmente.</p>
+      </div>
+      <div id="inventory-home" class="inventory-home" hidden></div>
       <div id="results" aria-live="polite"></div>
       <div class="review-entry"><button id="open-review" class="button outlined" type="button" hidden>Importa e rivedi</button></div>
       </div>

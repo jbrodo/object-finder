@@ -9,7 +9,7 @@ export function createPermissions({ root, request, allRows, context, close }) {
   const button = (text, action) => { const b = node('button', text); b.type = 'button'; b.className = 'button text'; b.addEventListener('click', action); return b; };
   async function open(flash) {
     const current = ++epoch, { projectId: project, projectName, userId } = context();
-    root.replaceChildren(); root.append(button('Torna ai consumi', () => { if (!busy) { epoch++; close(); } }));
+    root.replaceChildren(); root.append(button('Indietro', () => { if (!busy) { epoch++; close(); } }));
     root.append(node('h1', 'Membri e permessi'));
     const intro = node('p', 'Aggiungi i membri del progetto, attiva le funzioni e scegli cosa può fare ognuno. I permessi delle funzioni sono indipendenti: per consultare serve anche “Consulta”.'); intro.className = 'review-lead'; root.append(intro);
     const status = node('p', flash?.done ?? 'Caricamento dei membri…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); root.append(status);
@@ -76,7 +76,7 @@ export function createPermissions({ root, request, allRows, context, close }) {
         }
         table.append(body); tableWrap.append(table); section.append(tableWrap); root.append(section);
       }
-    } catch { if (current === epoch) status.textContent = 'Impossibile caricare i permessi. Torna ai consumi e riprova.'; }
+    } catch { if (current === epoch) status.textContent = 'Impossibile caricare i permessi. Torna indietro e riprova.'; }
   }
   return { open, isBusy: () => busy, invalidate() { epoch++; root.replaceChildren(); } };
 }

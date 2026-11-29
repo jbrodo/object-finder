@@ -26,13 +26,18 @@ export function placeOptions(places, buildings = []) {
     .sort((a, b) => a.label.localeCompare(b.label, 'it'));
 }
 
-export function createInventory({ root, context, allRows, close }) {
+// `embedded`: shown as the main page of a project that has only the inventory analysis, without
+// its own back button and title (the page heading and project selector are around it).
+export function createInventory({ root, context, allRows, close, embedded = false }) {
   let epoch = 0;
   const add = (parent, tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; parent.append(n); return n; };
   async function open() {
     const current = ++epoch, project = context().projectId;
-    root.replaceChildren(); const back = add(root, 'button', 'Torna ai consumi'); back.type = 'button'; back.className = 'button text review-back'; back.addEventListener('click', () => { epoch++; close(); });
-    add(root, 'h1', 'Analisi inventario'); add(root, 'p', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.');
+    root.replaceChildren();
+    if (!embedded) {
+      const back = add(root, 'button', 'Indietro'); back.type = 'button'; back.className = 'button text review-back'; back.addEventListener('click', () => { epoch++; close(); });
+      add(root, 'h1', 'Analisi inventario'); add(root, 'p', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.');
+    }
     const status = add(root, 'p', 'Caricamento…'); status.setAttribute('role', 'status');
     try {
       const filter = { project_id: `eq.${project}` };
@@ -59,7 +64,7 @@ export function createInventory({ root, context, allRows, close }) {
         const ul = add(result, 'ul'); for (const [name, count] of summary.categories) add(ul, 'li', `${name}: ${count}`);
       };
       choice.addEventListener('change', render); render();
-    } catch { if (current === epoch) status.textContent = 'Impossibile caricare l’inventario. Torna ai consumi e riprova.'; }
+    } catch { if (current === epoch) status.textContent = embedded ? 'Impossibile caricare l’inventario. Ricarica la pagina e riprova.' : 'Impossibile caricare l’inventario. Torna indietro e riprova.'; }
   }
   return { open, invalidate() { epoch++; root.replaceChildren(); } };
 }

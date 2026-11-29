@@ -13,7 +13,7 @@ class Element {
   add(option) { this.children.push(option); if (this.children.length === 1) this.value = option.value; }
   setAttribute(name, value) { this[name] = value; }
 }
-const findText = element => [element.textContent, ...element.children.flatMap(child => findText(child))];
+const findText = element => [element.textContent, ...(element.children ?? []).flatMap(child => findText(child))];
 const settle = () => new Promise(resolve => setTimeout(resolve, 15));
 
 test('sign in, load authorized consumption, sign out and deny unauthorized project', async () => {
@@ -21,12 +21,12 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
   try {
     for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'members.js', 'inventory-analytics.js', 'buildings.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
     await writeFile(join(dir, 'config.js'), "export const supabaseUrl='https://test.supabase.co'; export const supabaseAnonKey='public-key';");
-    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'inventory-panel', 'open-inventory', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error'];
+    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'inventory-panel', 'open-inventory', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements.kind.value = 'all'; elements.email.value = 'test@example.com'; elements.password.value = 'password';
     globalThis.document = { getElementById: id => elements[id], createElement: () => new Element() };
     globalThis.Option = class { constructor(name, value) { this.textContent = name; this.value = value; } };
-    let allow = true, failProjects = true, failLogin = true, accepted = 0;
+    let allow = true, failProjects = true, failLogin = true, accepted = 0, inventoryOnly = false;
     globalThis.fetch = async (url, options) => {
       const path = new URL(url).pathname;
       if (path === '/auth/v1/token') {
@@ -40,8 +40,11 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
       const data = {
         '/rest/v1/projects': [{ id: 'p', name: 'Casa' }],
         '/rest/v1/project_members': [{ project_id: 'p', user_id: 'u', role: 'owner' }],
-        '/rest/v1/project_features': [{ project_id: 'p', feature: 'water', enabled: true }],
-        '/rest/v1/project_feature_grants': allow ? [{ project_id: 'p', user_id: 'u', feature: 'water', permission: 'view' }, { project_id: 'p', user_id: 'u', feature: 'water', permission: 'import' }] : [],
+        '/rest/v1/project_features': inventoryOnly ? [{ project_id: 'p', feature: 'inventory_analytics', enabled: true }] : [{ project_id: 'p', feature: 'water', enabled: true }],
+        '/rest/v1/project_feature_grants': inventoryOnly ? [{ project_id: 'p', user_id: 'u', feature: 'inventory_analytics', permission: 'view' }]
+          : allow ? [{ project_id: 'p', user_id: 'u', feature: 'water', permission: 'view' }, { project_id: 'p', user_id: 'u', feature: 'water', permission: 'import' }] : [],
+        '/rest/v1/places': [{ id: 'h', parent_id: null, name: 'Casa' }, { id: 'c', parent_id: 'h', name: 'Cantina' }],
+        '/rest/v1/objects': [{ id: 'o', place_id: 'c', category: 'Attrezzi', status: 'active' }],
         '/rest/v1/buildings': [{ id: 'b', name: 'Edificio' }],
         '/rest/v1/water_units': [{ id: 'unit', label: 'A1', section: '' }],
         '/rest/v1/water_consumption': [{ id: 'row', unit_id: 'unit', kind: 'cold', period_start: '2024-01-01', period_end: '2024-12-31', amount: '12.5', import_row_id: 'source', updated_at: '2025-01-02T12:00:00Z' }],
@@ -83,7 +86,18 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     allow = false; elements.password.value = 'password';
     elements['login-form'].events.submit({ preventDefault() {}, submitter: new Element() });
     await settle();
-    assert.ok(findText(elements.results).includes('Consumi non disponibili'));
+    assert.ok(findText(elements.results).includes('Nessuna funzione disponibile'));
+    assert.equal(elements['water-filters'].hidden, true);
+    assert.equal(elements['dashboard-title'].textContent, 'Il tuo progetto');
+    // Only the inventory analysis is active: the page opens on it, without water filters.
+    inventoryOnly = true; await elements.logout.events.click(); elements.password.value = 'password';
+    elements['login-form'].events.submit({ preventDefault() {}, submitter: new Element() }); await settle();
+    assert.equal(elements['dashboard-title'].textContent, 'Analisi inventario');
+    assert.equal(elements['water-view'].hidden, true);
+    assert.equal(elements['inventory-home'].hidden, false);
+    assert.equal(elements['open-inventory'].hidden, true);
+    assert.ok(findText(elements['inventory-home']).includes('Oggetti nel progetto'));
+    assert.ok(findText(elements['inventory-home']).includes('Casa › Cantina'));
   } finally {
     delete globalThis.document; delete globalThis.Option; delete globalThis.fetch;
     await rm(dir, { recursive: true, force: true });

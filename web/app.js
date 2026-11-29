@@ -16,6 +16,7 @@ const permissions = createPermissions({ root: $('permissions-panel'), request, a
   close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
 const inventory = createInventory({ root: $('inventory-panel'), context: () => ({ projectId: $('project').value }), allRows,
   close: () => { $('inventory-panel').hidden = true; $('dashboard-main').hidden = false; } });
+const inventoryHome = createInventory({ root: $('inventory-home'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
 const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value }), allRows, request,
   close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });
 let config;
@@ -109,7 +110,7 @@ async function allRows(table, filters = {}) {
   throw new Error('Questo edificio ha troppi dati da caricare. Seleziona un altro edificio o contatta un amministratore.');
 }
 function signOut() {
-  review.invalidate(); permissions.invalidate(); inventory.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('inventory-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
+  review.invalidate(); permissions.invalidate(); inventory.invalidate(); inventoryHome.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('inventory-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
   state.generation++; Object.assign(state, { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [] });
   clearConsumption(); populate($('project'), [], 'Nessun progetto'); populate($('building'), [], 'Nessun edificio');
   $('password').value = ''; $('account').textContent = ''; $('results').replaceChildren(); showAuth(false);
@@ -127,7 +128,7 @@ async function loadProjects() {
   if (generation !== state.generation) return;
   Object.assign(state, { projects, features, grants, memberships }); populate($('project'), projects, 'Nessun progetto');
   if (projects.some(p => p.id === selected)) $('project').value = selected;
-  if (!projects.length) { populate($('building'), [], 'Nessun edificio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
+  if (!projects.length) { setMode('none'); populate($('building'), [], 'Nessun edificio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
   await loadBuildings();
 }
 async function loadBuildings() {
@@ -136,14 +137,25 @@ async function loadBuildings() {
   // Buildings exist for water consumption only: the inventory never needs them.
   $('open-buildings').hidden = !(state.features.some(f => f.project_id === projectId && f.feature === 'water' && f.enabled)
     && state.memberships.some(m => m.project_id === projectId && ['owner', 'admin', 'editor'].includes(m.role)));
-  $('open-inventory').hidden = !(state.features.some(f => f.project_id === projectId && f.feature === 'inventory_analytics' && f.enabled)
-    && state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'inventory_analytics' && g.permission === 'view'));
+  const water = canViewWater(state.features, state.grants, projectId, state.user.id);
+  const inventoryView = state.features.some(f => f.project_id === projectId && f.feature === 'inventory_analytics' && f.enabled)
+    && state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'inventory_analytics' && g.permission === 'view');
+  // The page opens on the active part of the project: water consumption, else the inventory analysis.
+  const mode = water ? 'water' : inventoryView ? 'inventory' : 'none';
+  setMode(mode);
+  $('open-inventory').hidden = !(water && inventoryView);
   clearConsumption();
   $('open-review').hidden = true;
   state.buildings = [];
   populate($('building'), [], 'Caricamento…');
-  if (!canViewWater(state.features, state.grants, projectId, state.user.id)) {
-    populate($('building'), [], 'Non disponibile'); setEmpty('Consumi non disponibili', 'La funzione non è attiva o non hai il permesso di consultarla. Contatta un amministratore del progetto.'); return;
+  if (mode === 'inventory') { $('results').replaceChildren(); $('count').textContent = ''; await inventoryHome.open(); return; }
+  if (mode === 'none') {
+    populate($('building'), [], 'Non disponibile');
+    const manager = state.memberships.some(m => m.project_id === projectId && ['owner', 'admin'].includes(m.role));
+    setEmpty('Nessuna funzione disponibile', manager
+      ? 'Attiva i consumi d’acqua o l’analisi inventario da «Membri e permessi» e assegna i permessi, anche a te stesso.'
+      : 'In questo progetto non hai accesso ai consumi d’acqua né all’analisi inventario. Contatta un amministratore del progetto.');
+    return;
   }
   setEmpty('Caricamento in corso', 'Stiamo cercando gli edifici del progetto.');
   const buildings = await allRows('buildings', { select: 'id,name', project_id: `eq.${projectId}`, order: 'name.asc,id.asc' });
@@ -151,6 +163,17 @@ async function loadBuildings() {
   state.buildings = buildings; populate($('building'), buildings, 'Nessun edificio');
   if (!buildings.length) { setEmpty('Nessun edificio', 'Aggiungi un edificio al progetto per consultare i consumi.'); return; }
   await loadConsumption();
+}
+const HEADINGS = {
+  water: ['Consumi d’acqua', 'Consulta i dati registrati per periodo e appartamento.'],
+  inventory: ['Analisi inventario', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.'],
+  none: ['Il tuo progetto', 'Le funzioni disponibili sul web dipendono da quelle attive nel progetto.'],
+};
+function setMode(mode) {
+  $('dashboard-title').textContent = HEADINGS[mode][0]; $('dashboard-subtitle').textContent = HEADINGS[mode][1];
+  $('water-filters').hidden = mode !== 'water'; $('water-view').hidden = mode !== 'water';
+  $('inventory-home').hidden = mode !== 'inventory';
+  if (mode !== 'inventory') inventoryHome.invalidate();
 }
 async function loadConsumption() {
   const generation = ++state.generation; const projectId = $('project').value; const buildingId = $('building').value;
