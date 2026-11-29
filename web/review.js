@@ -16,6 +16,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   let documents = [], objectUrls = [];
   let contextSnapshot, showSource = () => {};
   const grids = new Map(); // document id → its sheets, read once per session
+  let sheetGrid = null; const rowSlots = new Map(); // phones: the source cells shown inside each row
 
   function hasUnsaved() { return dirty.size > 0; }
   function clearUrls() { for (const url of objectUrls) URL.revokeObjectURL(url); objectUrls = []; }
@@ -101,7 +102,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   function renderDraft() {
     const editable = draft.created_by === contextSnapshot.userId;
-    root._syncBulk = null;
+    root._syncBulk = null; sheetGrid = null; rowSlots.clear();
     const mayConfirm = editable && canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'edit');
     if (!editable) root.append(el('p', 'Solo chi ha creato questa bozza può modificarla o confermarla.', 'review-info'));
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
@@ -203,6 +204,8 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const sheet = documents.find(doc => doc.media_type === XLSX_MIME || /\.xlsx$/i.test(doc.filename ?? ''));
     let current = null, grid = sheet ? grids.get(sheet.id) : null;
     function drawSource() {
+      const ready = grid && !(grid instanceof Error) ? grid : null;
+      if (ready !== sheetGrid) { sheetGrid = ready; for (const { row, slot } of rowSlots.values()) fillSlot(row, slot); }
       const row = current;
       if (!sheet) { source.replaceChildren(el('h3', 'Documento originale')); return; }
       const title = el('h3', 'Nel foglio Excel');
@@ -211,21 +214,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       if (grid instanceof Error) { source.replaceChildren(title, el('p', 'Impossibile leggere il file originale: confronta i dati scaricandolo.', 'review-info')); return; }
       const excerpt = sourceExcerpt(grid, row.source_row);
       if (!excerpt) { source.replaceChildren(title, el('p', `La cella ${sourceRef(row.source_row) || 'di questa riga'} non è nel file allegato.`, 'review-info')); return; }
-      // One line per column (letter, heading, value): readable at any width, no sideways scroll.
-      const table = el('table', null, 'sheet-excerpt');
-      table.append(el('caption', `Foglio «${excerpt.sheet}» · riga ${excerpt.rowNumber}`));
-      const head = el('thead'); const headRow = el('tr');
-      for (const label of ['Col.', excerpt.headerNumber ? `Intestazione (riga ${excerpt.headerNumber})` : 'Intestazione', 'Valore']) { const th = el('th', label); th.scope = 'col'; headRow.append(th); }
-      head.append(headRow); table.append(head);
-      const body = el('tbody');
-      excerpt.columns.forEach((col, i) => {
-        const isValue = col === excerpt.col; const tr = el('tr', null, isValue ? 'current' : null);
-        const th = el('th', col, 'sheet-col'); th.scope = 'row';
-        const value = el('td', excerpt.values[i] || '—', excerpt.values[i] ? 'sheet-value' : 'sheet-value empty');
-        if (isValue) value.append(el('span', ' · valore importato', 'visually-hidden'));
-        tr.append(th, el('td', excerpt.header[i] || '', 'sheet-heading'), value); body.append(tr);
-      });
-      table.append(body); source.replaceChildren(title, table);
+      const table = excerptTable(excerpt); source.replaceChildren(title, table);
       const mismatch = seasonMismatch(excerpt.sheet, sheet.filename);
       if (mismatch) source.append(el('p', `Il foglio indica la stagione ${mismatch.sheet}, il file la ${mismatch.file}: controlla che sia il foglio giusto.`, 'source-note flagged'));
     }
@@ -513,6 +502,40 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     });
     details.append(form); return details;
   }
+  // One line per column (letter, heading, value): readable at any width, no sideways scroll. The
+  // imported cell is tinted and also labelled, so it does not depend on colour.
+  function excerptTable(excerpt) {
+    const table = el('table', null, 'sheet-excerpt');
+    table.append(el('caption', `Foglio «${excerpt.sheet}» · riga ${excerpt.rowNumber}`));
+    const head = el('thead'); const headRow = el('tr');
+    for (const label of ['Col.', excerpt.headerNumber ? `Intestazione (riga ${excerpt.headerNumber})` : 'Intestazione', 'Valore']) { const th = el('th', label); th.scope = 'col'; headRow.append(th); }
+    head.append(headRow); table.append(head);
+    const body = el('tbody');
+    excerpt.columns.forEach((col, i) => {
+      const isValue = col === excerpt.col; const tr = el('tr', null, isValue ? 'current' : null);
+      const th = el('th', col, 'sheet-col'); th.scope = 'row';
+      const heading = el('td', excerpt.header[i] || '', 'sheet-heading'); if (isValue) heading.append(el('span', 'importato', 'sheet-tag'));
+      tr.append(th, heading, el('td', excerpt.values[i] || '—', excerpt.values[i] ? 'sheet-value' : 'sheet-value empty')); body.append(tr);
+    });
+    table.append(body); return table;
+  }
+  // Phones: inside each row, the cells that identify it (staircase, apartment, year) and the
+  // imported value; the whole row of the sheet on request.
+  function fillSlot(row, slot) {
+    const excerpt = sheetGrid ? sourceExcerpt(sheetGrid, row.source_row) : null;
+    if (!excerpt) { slot.replaceChildren(); slot.hidden = true; return; }
+    const line = el('p', null, 'row-source-line'); line.append(el('span', `Nel foglio, riga ${excerpt.rowNumber}:`, 'row-source-label'));
+    excerpt.columns.forEach((col, i) => {
+      const isValue = col === excerpt.col;
+      if (!isValue && !/^(SCALA|APPARTAMENTO|ANNO|STAGIONE)$/i.test(excerpt.header[i] ?? '')) return;
+      const cell = el('span', null, isValue ? 'row-source-cell current' : 'row-source-cell');
+      cell.append(el('span', excerpt.header[i] || col, 'row-source-head'), el(isValue ? 'strong' : 'span', excerpt.values[i] || '—'));
+      if (isValue) cell.append(el('span', 'importato', 'sheet-tag'));
+      line.append(cell);
+    });
+    const all = el('details', null, 'row-source-all'); all.append(el('summary', 'Tutta la riga del foglio'), excerptTable(excerpt));
+    slot.replaceChildren(line, all); slot.hidden = false;
+  }
   // Rows the extraction had no doubt about, already complete, can be checked together after a
   // confirmation that names how many; rows with a warning stay one by one.
   function bulkCandidates() {
@@ -550,7 +573,8 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const rowName = sourceRef(row.source_row) || 'Riga importata'; const headingId = `row-${row.id}`;
     const title = el('h3', rowName); title.id = headingId; form.setAttribute('aria-labelledby', headingId);
     const head = el('div', null, 'review-row-heading'); head.append(title);
-    form.append(head);
+    const slot = el('div', null, 'row-source'); slot.hidden = true; rowSlots.set(row.id, { row, slot }); if (sheetGrid) fillSlot(row, slot);
+    form.append(head, slot);
     // Each field shows what the document says next to the value being confirmed; a field with an
     // extraction warning is highlighted and names the reason.
     const warnings = Array.isArray(row.source_warnings) ? row.source_warnings : [];

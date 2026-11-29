@@ -460,3 +460,17 @@ h1, h2, h3 { text-wrap: balance; }
   .section-actions { order: 2; padding: 4px 0 12px; flex-wrap: wrap; margin-left: 0; }
   .settings-menu { right: auto; left: 0; }
 }
+/* The imported cell is labelled, not only tinted. */
+.sheet-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #1f5f8b; color: #fff; font-size: .6875rem; font-weight: 600; vertical-align: 1px; }
+/* Phones: the identifying cells and the value inside each row; the side excerpt steps aside. */
+.row-source { margin: 8px 0 12px; padding: 10px 12px; border-radius: 12px; background: #f1f5f8; }
+.row-source-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0; font-size: .875rem; color: #293f4d; }
+.row-source-label { flex-basis: 100%; font-size: .75rem; font-weight: 600; color: #526571; }
+.row-source-cell { display: inline-flex; align-items: baseline; gap: 6px; }
+.row-source-head { font-size: .75rem; color: #526571; }
+.row-source-cell.current strong { color: #001d32; }
+.row-source-all { margin-top: 6px; }
+.row-source-all > summary { display: flex; align-items: center; min-height: 40px; font-size: .875rem; font-weight: 600; color: #1f5f8b; }
+.row-source-all .sheet-excerpt { margin-top: 4px; }
+@media (min-width: 751px) { .row-source { display: none !important; } }
+@media (max-width: 750px) { .source-excerpt > h3, .source-excerpt > .sheet-excerpt, .source-excerpt > p.review-info { display: none; } }
