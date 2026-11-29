@@ -595,3 +595,22 @@ h1, h2, h3 { text-wrap: balance; }
 .model-advanced { margin-top: 12px; }
 .model-advanced > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: #1f5f8b; }
 .model-help { margin: 4px 0 12px; max-width: 62ch; color: #526571; font-size: .875rem; }
+
+/* Water type and period sit by the table they filter; the place is chosen in the drawing. */
+.table-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 12px; }
+.table-tools label { display: grid; gap: 4px; font-size: .8125rem; font-weight: 600; color: #293f4d; }
+.table-tools select { min-height: 40px; padding: 6px 10px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; color: #172b3a; font: inherit; font-weight: 400; }
+.selection-clear { margin: 0 0 0 auto; }
+.selection-clear[hidden] { display: none; }
+.selection-clear .button { padding-right: 0; }
+.water-filters.has-model .more-filters { display: inline-flex; justify-self: start; padding-left: 0; }
+.water-filters.has-model:not(.expanded) .unit-filter { display: none; }
+.site-toggle { display: none; }
+@media (max-width: 750px) {
+  .site-toggle { display: inline-flex; }
+  .site-view:not(.open) > .site-bar, .site-view:not(.open) > .site-drawing { display: none; }
+  .site-view.open > .site-toggle { margin-bottom: 8px; }
+  .selection-clear { margin-left: 0; flex-basis: 100%; }
+  .selection-clear .button { padding-left: 0; }
+}
+.water-filters.has-model .more-filters { align-self: end; min-height: 44px; }

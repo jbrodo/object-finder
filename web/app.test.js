@@ -78,7 +78,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     elements.unit.value = 'unit'; elements.unit.events.change();
     assert.ok(findText(elements['water-chart']).includes('12,5 m³'));
     elements.kind.value = 'hot'; elements.kind.events.change();
-    assert.equal(elements['table-scope'].textContent, 'Tutti i periodi, solo acqua calda (ACS), in metri cubi.');
+    assert.equal(elements['table-scope'].textContent, 'A1 · tutti i periodi, solo acqua calda (ACS), in metri cubi.', 'the subtitle names the chosen apartment');
     assert.ok(findText(elements.results).includes('Nessun risultato per questi filtri'));
     elements.results.children[0].children[2].events.click();
     assert.ok(findText(elements.results).includes('12,5'));

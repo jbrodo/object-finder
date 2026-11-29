@@ -47,9 +47,7 @@
         <div id="water-filters" class="water-filters">
         <label>Condominio<select id="building"></select></label>
         <button id="more-filters" class="button text more-filters" type="button" aria-expanded="false" aria-controls="water-filters">Altri filtri</button>
-        <label class="secondary-filter">Tipo di acqua<select id="kind" disabled><option value="all">Tutti</option><option value="cold">Acqua fredda (AFS)</option><option value="hot">Acqua calda (ACS)</option></select></label>
-        <label class="secondary-filter">Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
-        <label class="secondary-filter">Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
+        <label class="secondary-filter unit-filter">Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
         </div>
         <div id="inventory-filters" class="water-filters" hidden></div>
         <div id="objects-filters" class="water-filters" hidden></div>
@@ -59,8 +57,12 @@
       <section id="season-summary" class="season-summary" hidden aria-labelledby="season-title"></section>
       <section id="site-view" class="site-view" hidden aria-label="Disegno del condominio: scegli una scala"></section>
       </div>
-      <div class="section-heading"><div><h2>Consumi registrati</h2><p id="table-scope">Tutti i periodi, in metri cubi.</p></div><span id="count" class="count"></span></div>
-      <p id="selection" class="selection-chip" role="status" aria-live="polite" hidden></p>
+      <div class="section-heading"><div><h2>Consumi registrati</h2><p id="table-scope" role="status" aria-live="polite">Tutti i periodi, in metri cubi.</p></div><span id="count" class="count"></span></div>
+      <div class="table-tools">
+        <label>Acqua<select id="kind" disabled><option value="all">Fredda e calda</option><option value="cold">Fredda (AFS)</option><option value="hot">Calda (ACS)</option></select></label>
+        <label>Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
+        <p id="selection" class="selection-clear" hidden></p>
+      </div>
       <div id="water-chart" class="water-chart" hidden></div>
       <p id="scroll-hint" class="scroll-hint" hidden>Per vedere tutte le colonne, scorri la tabella orizzontalmente.</p>
       </div>

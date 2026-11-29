@@ -276,7 +276,9 @@ function renderSite() {
   const raw = state.buildings.find(b => b.id === $('building').value)?.site_model;
   let model = null; try { model = raw ? parseSiteModel(raw) : null; } catch { model = null; }
   state.siteModel = model; state.siteView = null;
-  $('site-view').hidden = !model; $('water-overview').classList?.toggle('with-model', Boolean(model)); if (!model) return;
+  $('site-view').hidden = !model; $('water-overview').classList?.toggle('with-model', Boolean(model));
+  // With a drawing, the scala and apartment are chosen there; the list stays under "Altri filtri".
+  $('water-filters').classList?.toggle('has-model', Boolean(model)); if (!model) return;
   const latest = state.rows.reduce((max, row) => (row.period_end > max ? row.period_end : max), '');
   const describe = id => {
     if (id === 'garage') return 'piano interrato';
@@ -297,6 +299,11 @@ function renderSite() {
   } });
   state.blockUnits = state.block ? new Set(unitsOfBlock(state.block, state.units).map(u => u.id)) : null;
   const picker = document.createElement('div'); picker.className = 'site-units'; picker.id = 'site-units'; $('site-view').append(picker);
+  // Phones: the drawing folds behind "Scegli una scala" so the numbers come first.
+  const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'button outlined site-toggle'; toggle.textContent = 'Scegli una scala';
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.addEventListener('click', () => { const open = toggle.getAttribute('aria-expanded') !== 'true'; toggle.setAttribute('aria-expanded', String(open)); $('site-view').classList?.toggle('open', open); });
+  $('site-view').prepend?.(toggle);
 }
 function renderSitePicker() {
   const picker = state.siteModel && document.getElementById('site-units'); if (!picker) return;
@@ -314,14 +321,21 @@ function renderSitePicker() {
   picker.append(list);
 }
 // Above the table: what it shows, and one control to go back to the whole complex.
+// The table's subtitle names the selection; one control next to the table goes back to everything.
 function renderSelection() {
   const box = $('selection'); const scope = selection();
-  box.replaceChildren(); box.hidden = !scope.label; if (!scope.label) return;
-  const text = document.createElement('span'); text.textContent = scope.label;
-  const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'chip-clear'; clear.textContent = '✕';
-  clear.setAttribute('aria-label', `Togli la selezione ${scope.label} e mostra tutto il condominio`);
+  box.replaceChildren(); box.hidden = !scope.label; populateUnitList(); if (!scope.label) return;
+  const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'button text'; clear.textContent = 'Mostra tutto il condominio';
   clear.addEventListener('click', clearSelection);
-  box.append(text, clear);
+  box.append(clear);
+}
+// With a scala chosen, the apartment list offers only its apartments.
+function populateUnitList() {
+  const current = $('unit').value; const disabled = $('unit').disabled;
+  const units = (state.block ? unitsOfBlock(state.block, state.units) : state.units).slice()
+    .sort((a, b) => `${a.section} ${a.label}`.localeCompare(`${b.section} ${b.label}`, 'it', { numeric: true }));
+  populate($('unit'), [{ id: 'all', name: state.block ? `Tutti (${state.block.label})` : 'Tutti' }, ...units.map(unit => ({ id: unit.id, name: unitName(unit) }))], 'Tutti');
+  $('unit').value = units.some(u => u.id === current) ? current : 'all'; $('unit').disabled = disabled;
 }
 function populateFilters() {
   const units = state.units.slice().sort((a, b) => `${a.section} ${a.label}`.localeCompare(`${b.section} ${b.label}`, 'it', { numeric: true }));
@@ -335,8 +349,9 @@ function populateFilters() {
 }
 // On phones the water type, apartment and period sit behind "Altri filtri", which counts the active ones.
 function syncMoreFilters() {
-  const active = ['kind', 'unit', 'period'].filter(id => $(id).value && $(id).value !== 'all').length;
-  $('more-filters').textContent = active ? `Altri filtri (${active} ${active === 1 ? 'attivo' : 'attivi'})` : 'Altri filtri';
+  // "Altri filtri" now holds only the apartment list (water type and period sit by the table).
+  const active = $('unit').value && $('unit').value !== 'all';
+  $('more-filters').textContent = active ? 'Altri filtri (1 attivo)' : 'Altri filtri';
 }
 function resetFilters() { $('kind').value = 'all'; $('period').value = 'all'; clearSelection(); }
 function renderRows() {
@@ -346,7 +361,8 @@ function renderRows() {
     && ($('period').value === 'all' || `${row.period_start}/${row.period_end}` === $('period').value));
   // The heading says which periods and water types the table holds, so it never contradicts the summary.
   const period = $('period').value; const kind = $('kind').value;
-  $('table-scope').textContent = `${period === 'all' ? 'Tutti i periodi' : `Periodo ${period.split('/').map(formatDate).join(' – ')}`}${kind === 'all' ? '' : `, solo ${KIND_NAMES[kind].replace('Acqua', 'acqua')}`}, in metri cubi.`;
+  const scopeLabel = selection().label;
+  $('table-scope').textContent = `${scopeLabel ? `${scopeLabel} · ` : ''}${period === 'all' ? (scopeLabel ? 'tutti i periodi' : 'Tutti i periodi') : `Periodo ${period.split('/').map(formatDate).join(' – ')}`}${kind === 'all' ? '' : `, solo ${KIND_NAMES[kind].replace('Acqua', 'acqua')}`}, in metri cubi.`;
   renderChart(rows);
   if (!rows.length) {
     if (state.rows.length) setEmpty('Nessun risultato per questi filtri', 'Cambia la selezione o mostra tutti i consumi.', { label: 'Mostra tutti', run: resetFilters });
