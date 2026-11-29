@@ -3,7 +3,8 @@ import { createReview } from './review.js';
 import { canReview, draftCount } from './review-domain.js';
 import { createPermissions } from './permissions.js';
 import { createInventory } from './inventory-analytics.js';
-import { createBuildings } from './buildings.js';
+import { buildingRows, createBuildings } from './buildings.js';
+import { mountSiteView, parseSiteModel, unitsOfBlock } from './site-model.js';
 import { createObjects } from './objects.js';
 
 const $ = id => document.getElementById(id);
@@ -47,7 +48,8 @@ function populate(select, entries, emptyLabel) {
 }
 function setFiltersReady(ready) { for (const id of ['kind', 'unit', 'period']) $(id).disabled = !ready; }
 function clearConsumption() {
-  state.rows = []; state.units = []; state.sourceRows = []; state.imports = [];
+  state.rows = []; state.units = []; state.sourceRows = []; state.imports = []; state.blockUnits = null;
+  $('site-view').replaceChildren(); $('site-view').hidden = true;
   $('water-chart').replaceChildren(); $('water-chart').hidden = true;
   $('kind').value = 'all'; populate($('unit'), [], 'Tutti'); populate($('period'), [], 'Tutti'); setFiltersReady(false);
 }
@@ -160,7 +162,7 @@ async function loadBuildings() {
   if (mode === 'inventory') { $('results').replaceChildren(); $('count').textContent = ''; await inventoryHome.open(); return; }
   if (mode === 'objects') { $('results').replaceChildren(); $('count').textContent = ''; await objectsHome.open(); return; }
   setEmpty('Caricamento in corso', 'Stiamo cercando gli edifici del progetto.');
-  const buildings = await allRows('buildings', { select: 'id,name', project_id: `eq.${projectId}`, order: 'name.asc,id.asc' });
+  const { rows: buildings } = await buildingRows(allRows, { project_id: `eq.${projectId}`, order: 'name.asc,id.asc' }, 'id,name');
   if (generation !== state.generation) return;
   state.buildings = buildings; populate($('building'), buildings, 'Nessun edificio');
   if (!buildings.length) { setEmpty('Nessun edificio', 'Aggiungi un edificio al progetto per consultare i consumi.'); return; }
@@ -216,7 +218,26 @@ async function loadConsumption() {
     if (generation !== state.generation || !pending.length) return;
     $('open-review').textContent = `Importa e rivedi · ${draftCount(pending, state.user.id)}`;
   }).catch(() => {});
-  populateFilters(); setFiltersReady(rows.length > 0); renderRows();
+  populateFilters(); setFiltersReady(rows.length > 0); renderSite(); renderRows();
+}
+// The complex drawn above the table: choosing a building shows only its apartments' consumption.
+function renderSite() {
+  const raw = state.buildings.find(b => b.id === $('building').value)?.site_model;
+  let model = null; try { model = raw ? parseSiteModel(raw) : null; } catch { model = null; }
+  $('site-view').hidden = !model; if (!model) return;
+  const latest = state.rows.reduce((max, row) => (row.period_end > max ? row.period_end : max), '');
+  const describe = id => {
+    if (id === 'garage') return 'piano interrato';
+    const block = model.blocks.find(b => b.id === id); const units = unitsOfBlock(block, state.units);
+    if (!block.section) return `${block.floors} piani`;
+    if (!units.length) return `${block.floors} piani · nessun appartamento della scala «${block.section}»`;
+    const ids = new Set(units.map(u => u.id));
+    const total = state.rows.filter(r => ids.has(r.unit_id) && r.period_end === latest).reduce((sum, r) => sum + Number(r.amount), 0);
+    return `${units.length} ${units.length === 1 ? 'appartamento' : 'appartamenti'}${latest ? ` · ${formatAmount(total)} m³ nell’ultimo periodo` : ''}`;
+  };
+  mountSiteView($('site-view'), model, { describe, onSelect: block => {
+    state.blockUnits = block ? new Set(unitsOfBlock(block, state.units).map(u => u.id)) : null; renderRows();
+  } });
 }
 function populateFilters() {
   const units = state.units.slice().sort((a, b) => `${a.section} ${a.label}`.localeCompare(`${b.section} ${b.label}`, 'it', { numeric: true }));
@@ -235,7 +256,8 @@ function syncMoreFilters() {
 }
 function resetFilters() { $('kind').value = 'all'; $('unit').value = 'all'; $('period').value = 'all'; syncMoreFilters(); renderRows(); }
 function renderRows() {
-  const rows = state.rows.filter(row => ($('kind').value === 'all' || row.kind === $('kind').value)
+  const rows = state.rows.filter(row => (!state.blockUnits || state.blockUnits.has(row.unit_id))
+    && ($('kind').value === 'all' || row.kind === $('kind').value)
     && ($('unit').value === 'all' || row.unit_id === $('unit').value)
     && ($('period').value === 'all' || `${row.period_start}/${row.period_end}` === $('period').value));
   renderChart(rows);

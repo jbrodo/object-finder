@@ -369,3 +369,17 @@ non è stato verificato contro un'istanza PostgREST reale.
 - Quali funzioni amministrative e di importazione Excel servono anche su Android?
 - Per quanto tempo conservare foto e documenti, e chi può eliminarli?
 - Quale servizio OCR offre risultati, costi e trattamento dei dati adatti ai documenti reali?
+
+## Modello del complesso (web)
+
+Ogni edificio può avere un modello isometrico del complesso (`buildings.site_model`, migrazione 024),
+disegnato in SVG da `web/site-model.js`: lotto, edifici estrusi dalla pianta con il numero di piani,
+vialetti, rampa e autorimessa del piano −1 con le corsie sotto gli spazi tra gli edifici.
+
+- Si scrive in Edifici → «Modello del complesso» come JSON (metri sulla pianta, x verso est, y verso sud),
+  con anteprima; «Parti dall’esempio» inserisce un complesso fittizio da modificare.
+- Ogni edificio del modello si collega a una scala con `"section"`: la stessa scritta del campo sezione
+  degli appartamenti. Nella pagina dei consumi, un clic su un edificio mostra solo i suoi appartamenti;
+  «Piano −1» mostra l’autorimessa.
+- Senza la migrazione 024 il web funziona come prima e l’editor spiega che serve applicarla.
+- Le foto e i render reali del complesso non vanno nel repository: il modello contiene solo geometria.

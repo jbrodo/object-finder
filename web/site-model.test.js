@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { drawOrder, EXAMPLE_MODEL, formatSiteModel, parseSiteModel, project, SiteModelError, unitsOfBlock, visibleWalls } from './site-model.js';
+
+test('the example model is valid and keeps its shapes', () => {
+  const model = parseSiteModel(JSON.stringify(EXAMPLE_MODEL));
+  assert.equal(model.blocks.length, 3);
+  assert.equal(model.blocks[2].footprint.length, 8, 'the C-shaped building keeps all its corners');
+  assert.equal(model.garage.lanes.length, 2);
+  assert.equal(model.floorHeight, 3);
+});
+
+test('a broken model is refused with a sentence naming the problem', () => {
+  const bad = (change, message) => assert.throws(() => parseSiteModel({ ...structuredClone(EXAMPLE_MODEL), ...change }), error => error instanceof SiteModelError && message.test(error.message));
+  assert.throws(() => parseSiteModel('{'), /JSON valido/);
+  bad({ version: 2 }, /Versione/);
+  bad({ blocks: [] }, /da 1 a 20 edifici/);
+  bad({ blocks: [{ id: 'a', floors: 0, footprint: [[0, 0], [1, 0], [1, 1]] }] }, /floors/);
+  bad({ blocks: [{ id: 'a', floors: 2, footprint: [[0, 0], [1, 0]] }] }, /da 3 a 64 punti/);
+  bad({ blocks: [{ id: 'a', floors: 2, footprint: [[0, 0], [1, 0], [1, 'x']] }] }, /\[x, y\]/);
+  bad({ blocks: [{ id: 'a', floors: 2, footprint: [[0, 0], [1, 0], [1, 1]] }, { id: 'a', floors: 2, footprint: [[0, 0], [1, 0], [1, 1]] }] }, /ripetuto/);
+  bad({ floorHeight: 10 }, /floorHeight/);
+});
+
+test('only the walls facing the viewer are drawn, whatever the order of the corners', () => {
+  const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
+  // Seen from south-south-west: the south wall (y = 10) and the west wall (x = 0) face the viewer.
+  const seen = visibleWalls(square).map(w => [w.a, w.b].flat());
+  assert.equal(seen.length, 2);
+  assert.ok(seen.some(([x1, , x2]) => x1 === 0 && x2 === 0), 'west wall');
+  assert.ok(seen.some(([, y1, , y2]) => y1 === 10 && y2 === 10), 'south wall');
+  assert.equal(visibleWalls(square.slice().reverse()).length, 2);
+});
+
+test('projection and drawing order put the front of the complex last', () => {
+  assert.deepEqual(project([0, 0], 3), [0, -3]);
+  assert.ok(project([0, 10])[1] > project([0, 0])[1], 'south is towards the bottom');
+  assert.ok(project([10, 0])[0] > project([0, 0])[0], 'east is towards the right');
+  const order = drawOrder(parseSiteModel(EXAMPLE_MODEL).blocks).map(b => b.id);
+  assert.equal(order.at(-1), 'c', 'the southern building is drawn on top');
+});
+
+test('a block lists the water units of its staircase', () => {
+  const units = [{ id: 1, section: 'a' }, { id: 2, section: ' A ' }, { id: 3, section: 'B' }, { id: 4, section: '' }];
+  assert.deepEqual(unitsOfBlock({ section: 'A' }, units).map(u => u.id), [1, 2]);
+  assert.deepEqual(unitsOfBlock({ section: '' }, units), []);
+});
+
+test('the editor shows one point per line and reads it back unchanged', () => {
+  const text = formatSiteModel(EXAMPLE_MODEL);
+  assert.match(text, /\[6, 4\]/);
+  assert.deepEqual(parseSiteModel(text), parseSiteModel(EXAMPLE_MODEL));
+});

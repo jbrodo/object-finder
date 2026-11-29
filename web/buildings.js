@@ -1,3 +1,4 @@
+import { EXAMPLE_MODEL, formatSiteModel, mountSiteView, parseSiteModel, SiteModelError } from './site-model.js';
 import { createMap, formatCoords, searchAddress, validCoords } from './map.js';
 
 const make = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
@@ -84,6 +85,16 @@ export function placeLabel(id, places) {
   return names.join(' › ');
 }
 
+// Buildings with their complex model; before migration 024 the column does not exist yet, and the
+// buildings load without it.
+export async function buildingRows(allRows, filters, fields) {
+  try { return { rows: await allRows('buildings', { ...filters, select: `${fields},site_model` }), models: true }; }
+  catch (error) {
+    if (error?.status !== 400 && error?.code !== '42703') throw error;
+    return { rows: await allRows('buildings', { ...filters, select: fields }), models: false };
+  }
+}
+
 export function createBuildings({ root, context, allRows, request, close }) {
   let epoch = 0, busy = false;
   async function open() {
@@ -93,8 +104,8 @@ export function createBuildings({ root, context, allRows, request, close }) {
     root.append(make('p', 'Gli edifici servono ai consumi d’acqua. Collegarli a un luogo è facoltativo: l’analisi inventario lo indicherà accanto a quel luogo.'));
     const status = make('p', 'Caricamento…'); status.setAttribute('role', 'status'); root.append(status);
     try {
-      const [buildings, places] = await Promise.all([
-        allRows('buildings', { project_id: `eq.${project}`, select: 'id,name,address,place_id,latitude,longitude', order: 'name.asc,id.asc' }),
+      const [{ rows: buildings, models }, places] = await Promise.all([
+        buildingRows(allRows, { project_id: `eq.${project}`, order: 'name.asc,id.asc' }, 'id,name,address,place_id,latitude,longitude'),
         allRows('places', { project_id: `eq.${project}`, select: 'id,name,parent_id', order: 'name.asc,id.asc' }),
       ]);
       if (current !== epoch) return;
@@ -105,7 +116,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
       for (const building of buildings) {
         const details = make('details'); const title = make('summary', building.name); const { form, position } = formFor(building);
         if (building.address) title.append(make('span', ` · ${building.address}`));
-        details.append(title, form); root.append(details);
+        details.append(title, form, modelEditor(building)); root.append(details);
         details.addEventListener('toggle', () => { if (details.open) position.activate(); });
       }
       const adding = make('details'); adding.className = 'building-add'; adding.open = !buildings.length;
@@ -113,6 +124,42 @@ export function createBuildings({ root, context, allRows, request, close }) {
       adding.append(make('summary', 'Aggiungi un edificio'), newForm); root.append(adding);
       adding.addEventListener('toggle', () => { if (adding.open) newPosition.activate(); });
       if (adding.open) newPosition.activate();
+
+      // The complex model: JSON with a live preview. Each block is linked to a staircase through
+      // "section", the same text used for the apartments.
+      function modelEditor(building) {
+        const box = make('section'); box.className = 'model-editor';
+        box.append(make('h3', 'Modello del complesso'));
+        if (!models) { box.append(make('p', 'Per disegnare il complesso va applicata la migrazione 024 del database.')); return box; }
+        box.append(make('p', 'Edifici, piani, vialetti e autorimessa del piano −1, in metri sulla pianta (x verso est, y verso sud). Collega ogni edificio a una scala con "section": la stessa scritta usata per gli appartamenti.'));
+        const preview = make('div'); preview.className = 'site-preview';
+        const label = make('label', 'Modello (JSON)'); const text = make('textarea'); text.rows = 12; text.spellcheck = false; text.className = 'model-json';
+        text.value = building.site_model ? formatSiteModel(building.site_model) : ''; label.append(text);
+        const note = make('p'); note.className = 'model-note'; note.setAttribute('role', 'status');
+        const actions = make('div'); actions.className = 'model-actions';
+        const button = (text, className, action) => { const b = make('button', text); b.type = 'button'; b.className = `button ${className}`; b.addEventListener('click', action); actions.append(b); return b; };
+        const show = () => {
+          if (!text.value.trim()) { preview.replaceChildren(); note.textContent = 'Nessun modello: parti dall’esempio e modificalo.'; return null; }
+          try { const model = parseSiteModel(text.value); mountSiteView(preview, model, { describe: id => { const b = model.blocks.find(x => x.id === id); return b ? `${b.floors} piani${b.section ? ` · scala «${b.section}»` : ''}` : ''; } }); note.textContent = ''; return model; }
+          catch (error) { note.textContent = error instanceof SiteModelError ? `${error.message}.` : 'Modello non valido.'; return null; }
+        };
+        if (!text.value) button('Parti dall’esempio', 'text', () => { text.value = formatSiteModel(EXAMPLE_MODEL); show(); });
+        button('Aggiorna l’anteprima', 'text', show);
+        const save = async value => {
+          if (busy) return; busy = true; note.textContent = 'Salvataggio…';
+          try {
+            const query = new URLSearchParams({ id: `eq.${building.id}`, project_id: `eq.${project}` });
+            const result = await request(`/rest/v1/buildings?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ site_model: value }) });
+            if (!Array.isArray(result) || result.length !== 1) throw new Error();
+            building.site_model = value; note.textContent = value ? 'Modello salvato.' : 'Modello rimosso.';
+          } catch { note.textContent = 'Impossibile salvare il modello. Serve il ruolo di editor o superiore.'; }
+          finally { busy = false; }
+        };
+        button('Salva modello', 'outlined', () => { const model = show(); if (model) save(model); });
+        if (building.site_model) button('Rimuovi modello', 'text danger', () => { if (globalThis.confirm('Rimuovere il modello del complesso?')) { text.value = ''; show(); save(null); } });
+        box.append(preview, label, note, actions); show();
+        return box;
+      }
 
       function formFor(building) {
         const form = make('form'); form.className = 'building-form';
