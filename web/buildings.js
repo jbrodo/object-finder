@@ -1,4 +1,82 @@
+import { createMap, formatCoords, searchAddress, validCoords } from './map.js';
+
 const make = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
+
+// Where the building is: found by address search or a click on the map, never typed from memory.
+// The coordinates stay editable by hand for precision.
+function positionField(building, address, lat, lon) {
+  const box = make('fieldset'); box.className = 'building-position';
+  box.append(make('legend', 'Posizione sulla mappa (facoltativa)'));
+  const search = make('div'); search.className = 'position-search';
+  const query = make('input'); query.type = 'search'; query.placeholder = 'Via, numero civico, città'; query.setAttribute('aria-label', 'Cerca l’indirizzo sulla mappa');
+  const find = make('button', 'Cerca'); find.type = 'button'; find.className = 'button outlined';
+  search.append(query, find);
+  const note = make('p', 'La ricerca usa OpenStreetMap (Nominatim): viene inviato solo il testo cercato.'); note.className = 'position-note';
+  const results = make('ul'); results.className = 'position-results';
+  const mapBox = make('div'); mapBox.className = 'position-map'; mapBox.setAttribute('aria-label', 'Mappa: clicca per scegliere il punto dell’edificio');
+  const state = make('p'); state.className = 'position-state'; state.setAttribute('aria-live', 'polite');
+  const actions = make('div'); actions.className = 'position-actions';
+  const here = make('button', 'Usa la mia posizione'); here.type = 'button'; here.className = 'button text';
+  const clear = make('button', 'Rimuovi il punto'); clear.type = 'button'; clear.className = 'button text';
+  actions.append(...(globalThis.navigator?.geolocation ? [here] : []), clear);
+  const manual = make('details'); manual.className = 'position-manual'; manual.append(make('summary', 'Coordinate a mano'), lat.parentNode, lon.parentNode);
+  box.append(search, note, results, mapBox, state, actions, manual);
+
+  let map = null, L = null, marker = null, starting = null;
+  const current = () => { const a = Number(lat.value), b = Number(lon.value); return lat.value && lon.value && validCoords(a, b) ? [a, b] : null; };
+  function show() {
+    const point = current();
+    state.textContent = point ? `Punto scelto: ${formatCoords(...point)}` : 'Nessun punto: cerca l’indirizzo o clicca sulla mappa.';
+    clear.hidden = !point;
+    if (!map) return;
+    if (point && marker) marker.setLatLng(point);
+    else if (point) marker = L.circleMarker(point, { radius: 9, color: '#ffffff', weight: 3, fillColor: '#1f5f8b', fillOpacity: 1 }).addTo(map);
+    else if (marker) { marker.remove(); marker = null; }
+  }
+  function place(a, b, zoom) {
+    lat.value = a.toFixed(6); lon.value = b.toFixed(6); show();
+    if (map && zoom) map.setView([a, b], Math.max(map.getZoom(), zoom));
+  }
+  for (const field of [lat, lon]) field.addEventListener('input', () => { show(); const point = current(); if (point && map) map.panTo(point); });
+  clear.addEventListener('click', () => { lat.value = ''; lon.value = ''; show(); });
+  here.addEventListener('click', () => {
+    state.textContent = 'Ricerca della tua posizione…';
+    navigator.geolocation.getCurrentPosition(p => place(p.coords.latitude, p.coords.longitude, 18),
+      () => { state.textContent = 'Posizione non disponibile: consenti l’accesso alla posizione nel browser o cerca l’indirizzo.'; }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+  async function runSearch() {
+    const text = query.value.trim() || address.value.trim();
+    if (text.length < 3) { state.textContent = 'Scrivi almeno via e città.'; return; }
+    query.value = text; find.disabled = true; results.replaceChildren(); state.textContent = 'Ricerca dell’indirizzo…';
+    try {
+      const found = await searchAddress(text);
+      if (!found.length) { state.textContent = 'Nessun indirizzo trovato: prova con via, numero e città, oppure clicca sulla mappa.'; return; }
+      for (const item of found) {
+        const li = make('li'), pick = make('button', item.label); pick.type = 'button'; pick.className = 'button text';
+        pick.addEventListener('click', () => { results.replaceChildren(); place(item.lat, item.lon, 18); });
+        li.append(pick); results.append(li);
+      }
+      state.textContent = found.length === 1 ? 'Un indirizzo trovato: sceglilo per spostare il punto.' : `${found.length} indirizzi trovati: scegli quello giusto.`;
+    } catch { state.textContent = 'Ricerca non disponibile in questo momento. Clicca sulla mappa per scegliere il punto.'; }
+    finally { find.disabled = false; }
+  }
+  find.addEventListener('click', runSearch);
+  query.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); runSearch(); } });
+  show();
+  return {
+    element: box,
+    // The map is created when the form becomes visible: Leaflet needs a laid-out container.
+    activate() {
+      if (map) { map.invalidateSize(); return starting; }
+      if (starting) return starting;
+      const point = current();
+      starting = createMap(mapBox, point ? { lat: point[0], lon: point[1], zoom: 18 } : {}).then(created => {
+        ({ map, L } = created); map.on('click', event => place(event.latlng.lat, event.latlng.lng)); show();
+      }).catch(() => { mapBox.replaceChildren(make('p', 'Mappa non disponibile: puoi cercare l’indirizzo o scrivere le coordinate.')); });
+      return starting;
+    },
+  };
+}
 
 export function placeLabel(id, places) {
   const byId = new Map(places.map(p => [p.id, p])); const seen = new Set(), names = [];
@@ -20,11 +98,21 @@ export function createBuildings({ root, context, allRows, request, close }) {
         allRows('places', { project_id: `eq.${project}`, select: 'id,name,parent_id', order: 'name.asc,id.asc' }),
       ]);
       if (current !== epoch) return;
-      status.textContent = ''; root.append(make('h2', 'Nuovo edificio'));
-      root.append(formFor(null));
+      status.textContent = '';
+      // Existing buildings first; each opens into its form, and the map loads only when opened.
       root.append(make('h2', 'Edifici del progetto'));
-      if (!buildings.length) root.append(make('p', 'Non ci sono edifici nel progetto.'));
-      for (const building of buildings) { const details = make('details'); const title = make('summary', building.name); details.append(title, formFor(building)); root.append(details); }
+      if (!buildings.length) root.append(make('p', 'Non ci sono ancora edifici: aggiungine uno qui sotto.'));
+      for (const building of buildings) {
+        const details = make('details'); const title = make('summary', building.name); const { form, position } = formFor(building);
+        if (building.address) title.append(make('span', ` · ${building.address}`));
+        details.append(title, form); root.append(details);
+        details.addEventListener('toggle', () => { if (details.open) position.activate(); });
+      }
+      const adding = make('details'); adding.className = 'building-add'; adding.open = !buildings.length;
+      const { form: newForm, position: newPosition } = formFor(null);
+      adding.append(make('summary', 'Aggiungi un edificio'), newForm); root.append(adding);
+      adding.addEventListener('toggle', () => { if (adding.open) newPosition.activate(); });
+      if (adding.open) newPosition.activate();
 
       function formFor(building) {
         const form = make('form'); form.className = 'building-form';
@@ -34,8 +122,9 @@ export function createBuildings({ root, context, allRows, request, close }) {
         const locationLabel = make('label', 'Luogo strutturato (facoltativo)'), location = make('select');
         location.add(new Option('Nessuno', '')); for (const place of places) location.add(new Option(placeLabel(place.id, places), place.id));
         location.value = building?.place_id || ''; locationLabel.append(location); form.append(locationLabel);
-        const lat = field('Latitudine (facoltativa)', 'number', building?.latitude); lat.step = 'any'; lat.min = '-90'; lat.max = '90';
-        const lon = field('Longitudine (facoltativa)', 'number', building?.longitude); lon.step = 'any'; lon.min = '-180'; lon.max = '180';
+        const lat = field('Latitudine', 'number', building?.latitude); lat.step = 'any'; lat.min = '-90'; lat.max = '90';
+        const lon = field('Longitudine', 'number', building?.longitude); lon.step = 'any'; lon.min = '-180'; lon.max = '180';
+        const position = positionField(building, address, lat, lon); form.append(position.element);
         const submit = make('button', building ? 'Salva edificio' : 'Crea edificio'); submit.type = 'submit'; submit.className = 'button outlined'; form.append(submit);
         form.addEventListener('submit', async event => {
           event.preventDefault(); if (busy) return;
@@ -52,7 +141,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
           } catch { status.textContent = 'Impossibile salvare l’edificio. Controlla i permessi e riprova.'; }
           finally { busy = false; submit.disabled = false; }
         });
-        return form;
+        return { form, position };
       }
     } catch { if (current === epoch) status.textContent = 'Impossibile caricare gli edifici. Torna indietro e riprova.'; }
   }

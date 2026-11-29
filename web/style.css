@@ -138,9 +138,9 @@ td small { display: block; color: #526571; margin-top: 3px; }
 .building-form label { font-size: .875rem; font-weight: 600; }
 .building-form input, .building-form select { display: block; width: 100%; min-height: 44px; padding: 8px 10px; margin-top: 6px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; color: #172b3a; font-weight: 400; }
 .building-form button { justify-self: start; align-self: end; }
-#buildings-panel details { background: #fff; border: 1px solid #dce4e9; border-radius: 12px; margin-bottom: 12px; }
-#buildings-panel summary { padding: 14px 18px; font-weight: 600; cursor: pointer; }
-#buildings-panel details .building-form { margin: 0 18px 18px; }
+#buildings-panel > details { background: #fff; border: 1px solid #dce4e9; border-radius: 12px; margin-bottom: 12px; }
+#buildings-panel > details > summary { padding: 14px 18px; font-weight: 600; cursor: pointer; }
+#buildings-panel > details .building-form { margin: 0 18px 18px; }
 .water-chart { margin: 0 0 24px; padding: 16px; background: #edf3f6; border-radius: 12px; }
 .water-chart h3 { margin: 0 0 12px; font-size: 1rem; }
 .chart-list { list-style: none; margin: 0; padding: 0; }
@@ -267,3 +267,23 @@ td.nowrap { white-space: nowrap; }
 .file-input:focus-visible + .file-button { outline: 3px solid #8a5a00; outline-offset: 3px; }
 .file-name { font-weight: 400; color: #526571; overflow-wrap: anywhere; }
 .review-lead, .review-info { max-width: 65ch; }
+
+/* Building position: address search, map and the chosen point. */
+.building-position { grid-column: 1 / -1; min-width: 0; margin: 4px 0 0; padding: 0; border: 0; }
+.building-position legend { padding: 0; font-size: .875rem; font-weight: 600; color: #293f4d; }
+.position-search { display: flex; gap: 8px; margin-top: 6px; }
+.position-search input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; color: #172b3a; }
+.position-note { margin: 6px 0 0; font-size: .8125rem; color: #526571; }
+.position-results { list-style: none; margin: 8px 0 0; padding: 0; }
+.position-results .button { padding-left: 0; text-align: left; font-weight: 400; min-height: 40px; }
+.position-map { height: 320px; margin-top: 10px; border-radius: 12px; overflow: hidden; background: #dfe7ec; }
+.position-map .leaflet-container, .position-map { font: inherit; }
+.position-state { margin: 8px 0 0; font-size: .875rem; color: #293f4d; font-variant-numeric: tabular-nums; }
+.position-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.position-actions .button { padding-left: 0; }
+.position-manual { margin-top: 4px; }
+.position-manual summary { cursor: pointer; color: #1f5f8b; font-weight: 600; font-size: .875rem; }
+.position-manual label { display: block; margin-top: 10px; font-size: .875rem; font-weight: 600; color: #293f4d; }
+#buildings-panel summary span { font-weight: 400; color: #526571; }
+.building-add > summary { color: #1f5f8b; }
+@media (max-width: 750px) { .position-map { height: 260px; } }
