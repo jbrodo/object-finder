@@ -1,4 +1,4 @@
-import { canViewWater, formatAmount, formatDate, isPublicKey, KIND_LABELS, KIND_NAMES, seasonSummary, sortRows, sourceRef, userMessage } from './domain.js';
+import { canViewWater, changeText, formatAmount, formatDate, isPublicKey, KIND_LABELS, KIND_NAMES, seasonSummary, sortRows, sourceRef, userMessage } from './domain.js';
 import { createReview } from './review.js';
 import { canReview, draftCount } from './review-domain.js';
 import { createPermissions } from './permissions.js';
@@ -48,7 +48,8 @@ function populate(select, entries, emptyLabel) {
 }
 function setFiltersReady(ready) { for (const id of ['kind', 'unit', 'period']) $(id).disabled = !ready; }
 function clearConsumption() {
-  state.rows = []; state.units = []; state.sourceRows = []; state.imports = []; state.blockUnits = null;
+  state.rows = []; state.units = []; state.sourceRows = []; state.imports = []; state.blockUnits = null; state.block = null; state.siteModel = null; state.siteView = null; state.draftText = '';
+  $('selection').replaceChildren(); $('selection').hidden = true;
   $('season-summary').replaceChildren(); $('season-summary').hidden = true;
   $('site-view').replaceChildren(); $('site-view').hidden = true;
   $('water-chart').replaceChildren(); $('water-chart').hidden = true;
@@ -218,34 +219,64 @@ async function loadConsumption() {
   if (canImport) allRows('water_imports', { ...filters, confirmed_at: 'is.null', select: 'id,created_by' }).then(pending => {
     if (generation !== state.generation || !pending.length) return;
     $('open-review').textContent = `Importa e rivedi · ${draftCount(pending, state.user.id)}`;
-    const drafts = state.summaryDrafts;
-    if (drafts) { drafts.textContent = `Da rivedere: ${draftCount(pending, state.user.id)}.`; drafts.hidden = false; }
+    state.draftText = `Da rivedere: ${draftCount(pending, state.user.id)}.`;
+    const drafts = state.summaryDrafts; if (drafts) { drafts.textContent = state.draftText; drafts.hidden = false; }
   }).catch(() => {});
-  populateFilters(); setFiltersReady(rows.length > 0); renderSummary(); renderSite(); renderRows();
+  populateFilters(); setFiltersReady(rows.length > 0); renderSite(); refreshWater();
 }
-// What an administrator or a resident wants first: the latest period, its totals, and what is missing.
+// The page follows one selection: the whole complex, a building of the model, or an apartment.
+// Summary, model and table all show the same scope.
+const unitName = unit => [unit.section, unit.label].filter(Boolean).join(' · ');
+function selection() {
+  const unit = $('unit').value !== 'all' ? state.units.find(u => u.id === $('unit').value) : null;
+  const block = state.block;
+  const units = unit ? [unit] : block ? unitsOfBlock(block, state.units) : state.units;
+  const label = unit ? [block?.label, unitName(unit)].filter(Boolean).join(' · ') : block ? block.label : '';
+  return { unit, block, units, ids: new Set(units.map(u => u.id)), label };
+}
+function refreshWater() { renderSummary(); renderSitePicker(); renderSelection(); renderRows(); }
+function chooseUnit(id) {
+  $('unit').value = id;
+  try { globalThis.localStorage?.setItem(`objectfinder.unit.${$('building').value}`, id); } catch { /* storage unavailable */ }
+  syncMoreFilters(); refreshWater();
+}
+function clearSelection() { state.block = null; state.blockUnits = null; state.siteView?.select(null); chooseUnit('all'); }
+// What an administrator or a resident wants first: the latest period of the chosen scope, its totals
+// compared with the same period a year before, and what is missing.
 function renderSummary() {
-  const box = $('season-summary'); const summary = seasonSummary(state.rows, state.units);
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (className) n.className = className; return n; };
-  box.replaceChildren(); box.hidden = !summary; state.summaryDrafts = null; if (!summary) return;
-  const title = el('h2', `Ultimo periodo · ${formatDate(summary.start)} – ${formatDate(summary.end)}`); title.id = 'season-title';
-  const facts = el('dl', null, 'season-facts');
-  const fact = (label, value) => { const item = el('div'); item.append(el('dt', label), el('dd', value)); facts.append(item); };
-  if (summary.hasCold) fact(KIND_NAMES.cold, `${formatAmount(summary.cold)} m³`);
-  if (summary.hasHot) fact(KIND_NAMES.hot, `${formatAmount(summary.hot)} m³`);
-  fact('Appartamenti con dati', `${summary.covered} di ${summary.units}`);
-  box.append(title, facts);
-  if (summary.missing.length) {
-    const shown = summary.missing.slice(0, 6);
-    box.append(el('p', `Senza dati in questo periodo: ${shown.join(', ')}${summary.missing.length > shown.length ? ` e altri ${summary.missing.length - shown.length}` : ''}.`, 'season-missing'));
+  const box = $('season-summary'); const scope = selection();
+  const summary = seasonSummary(state.rows.filter(row => scope.ids.has(row.unit_id)), scope.units);
+  box.replaceChildren(); box.hidden = !state.rows.length; state.summaryDrafts = null; if (!state.rows.length) return;
+  const title = el('h2', 'Ultimo periodo registrato'); title.id = 'season-title';
+  box.append(title, el('p', `${scope.label || 'Tutto il complesso'}${summary ? ` · ${formatDate(summary.start)} – ${formatDate(summary.end)}` : ''}`, 'season-scope'));
+  if (!summary) { box.append(el('p', 'Nessun consumo registrato per questa selezione.', 'season-missing')); }
+  else {
+    const facts = el('dl', null, 'season-facts');
+    const fact = (label, value, note) => { const item = el('div'); item.append(el('dt', label), el('dd', value)); if (note) item.append(el('dd', note, 'season-change')); facts.append(item); };
+    const compare = kind => {
+      const prev = summary.previous; if (!prev?.[kind === 'cold' ? 'hasCold' : 'hasHot']) return null;
+      const text = changeText(summary[kind], prev[kind]); if (!text) return null;
+      return `${text === 'come' ? 'Come' : text.charAt(0).toUpperCase() + text.slice(1)} ${text === 'come' ? 'nello' : 'dello'} stesso periodo ${prev.start.slice(0, 4)}–${prev.end.slice(2, 4)}`;
+    };
+    if (summary.hasCold) fact(KIND_NAMES.cold, `${formatAmount(summary.cold)} m³`, compare('cold'));
+    if (summary.hasHot) fact(KIND_NAMES.hot, `${formatAmount(summary.hot)} m³`, compare('hot'));
+    if (!scope.unit) fact('Appartamenti con dati', `${summary.covered} di ${summary.units}`);
+    box.append(facts);
+    if (!scope.unit && summary.missing.length) {
+      const shown = summary.missing.slice(0, 6);
+      box.append(el('p', `Senza dati in questo periodo: ${shown.join(', ')}${summary.missing.length > shown.length ? ` e altri ${summary.missing.length - shown.length}` : ''}.`, 'season-missing'));
+    }
   }
   const drafts = el('p', '', 'season-drafts'); drafts.hidden = true; state.summaryDrafts = drafts; box.append(drafts);
+  if (state.draftText) { drafts.textContent = state.draftText; drafts.hidden = false; }
 }
-// The complex drawn above the table: choosing a building shows only its apartments' consumption.
+// The complex model is the main filter: a building, then one of its apartments.
 function renderSite() {
   const raw = state.buildings.find(b => b.id === $('building').value)?.site_model;
   let model = null; try { model = raw ? parseSiteModel(raw) : null; } catch { model = null; }
-  $('site-view').hidden = !model; if (!model) return;
+  state.siteModel = model; state.siteView = null;
+  $('site-view').hidden = !model; $('water-overview').classList?.toggle('with-model', Boolean(model)); if (!model) return;
   const latest = state.rows.reduce((max, row) => (row.period_end > max ? row.period_end : max), '');
   const describe = id => {
     if (id === 'garage') return 'piano interrato';
@@ -253,12 +284,44 @@ function renderSite() {
     if (!block.section) return `${block.floors} piani`;
     if (!units.length) return `${block.floors} piani · nessun appartamento della scala «${block.section}»`;
     const ids = new Set(units.map(u => u.id));
-    const total = state.rows.filter(r => ids.has(r.unit_id) && r.period_end === latest).reduce((sum, r) => sum + Number(r.amount), 0);
+    const total = state.rows.filter(r => ids.has(r.unit_id) && r.period_end === latest).reduce((sum, r) => sum + Math.round(Number(r.amount) * 1000), 0) / 1000;
     return `${units.length} ${units.length === 1 ? 'appartamento' : 'appartamenti'}${latest ? ` · ${formatAmount(total)} m³ nell’ultimo periodo` : ''}`;
   };
-  mountSiteView($('site-view'), model, { describe, onSelect: block => {
-    state.blockUnits = block ? new Set(unitsOfBlock(block, state.units).map(u => u.id)) : null; renderRows();
+  // An apartment chosen in the filters lights up its building.
+  const chosen = $('unit').value !== 'all' ? state.units.find(u => u.id === $('unit').value) : null;
+  state.block = chosen ? model.blocks.find(b => unitsOfBlock(b, [chosen]).length) ?? null : null;
+  state.siteView = mountSiteView($('site-view'), model, { describe, selected: state.block?.id ?? null, onSelect: block => {
+    state.block = block; state.blockUnits = block ? new Set(unitsOfBlock(block, state.units).map(u => u.id)) : null;
+    const unit = state.units.find(u => u.id === $('unit').value);
+    if (unit && (!block || !unitsOfBlock(block, [unit]).length)) chooseUnit('all'); else refreshWater();
   } });
+  state.blockUnits = state.block ? new Set(unitsOfBlock(state.block, state.units).map(u => u.id)) : null;
+  const picker = document.createElement('div'); picker.className = 'site-units'; picker.id = 'site-units'; $('site-view').append(picker);
+}
+function renderSitePicker() {
+  const picker = state.siteModel && document.getElementById('site-units'); if (!picker) return;
+  picker.replaceChildren();
+  const units = state.block ? unitsOfBlock(state.block, state.units) : [];
+  if (!units.length) return;
+  const title = document.createElement('p'); title.className = 'site-units-title'; title.textContent = `Appartamenti di ${state.block.label}`; picker.append(title);
+  const list = document.createElement('div'); list.className = 'site-units-list'; list.setAttribute('role', 'group'); list.setAttribute('aria-label', `Appartamenti di ${state.block.label}`);
+  for (const unit of units.slice().sort((a, b) => a.label.localeCompare(b.label, 'it', { numeric: true }))) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'unit-chip'; button.textContent = unit.label;
+    const on = $('unit').value === unit.id; button.setAttribute('aria-pressed', String(on));
+    button.addEventListener('click', () => chooseUnit(on ? 'all' : unit.id));
+    list.append(button);
+  }
+  picker.append(list);
+}
+// Above the table: what it shows, and one control to go back to the whole complex.
+function renderSelection() {
+  const box = $('selection'); const scope = selection();
+  box.replaceChildren(); box.hidden = !scope.label; if (!scope.label) return;
+  const text = document.createElement('span'); text.textContent = scope.label;
+  const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'chip-clear'; clear.textContent = '✕';
+  clear.setAttribute('aria-label', `Togli la selezione ${scope.label} e mostra tutto il complesso`);
+  clear.addEventListener('click', clearSelection);
+  box.append(text, clear);
 }
 function populateFilters() {
   const units = state.units.slice().sort((a, b) => `${a.section} ${a.label}`.localeCompare(`${b.section} ${b.label}`, 'it', { numeric: true }));
@@ -275,7 +338,7 @@ function syncMoreFilters() {
   const active = ['kind', 'unit', 'period'].filter(id => $(id).value && $(id).value !== 'all').length;
   $('more-filters').textContent = active ? `Altri filtri (${active} ${active === 1 ? 'attivo' : 'attivi'})` : 'Altri filtri';
 }
-function resetFilters() { $('kind').value = 'all'; $('unit').value = 'all'; $('period').value = 'all'; syncMoreFilters(); renderRows(); }
+function resetFilters() { $('kind').value = 'all'; $('period').value = 'all'; clearSelection(); }
 function renderRows() {
   const rows = state.rows.filter(row => (!state.blockUnits || state.blockUnits.has(row.unit_id))
     && ($('kind').value === 'all' || row.kind === $('kind').value)
@@ -388,8 +451,14 @@ $('project').addEventListener('change', () => run(loadBuildings));
 $('building').addEventListener('change', () => run(loadConsumption));
 $('kind').addEventListener('change', () => { syncMoreFilters(); renderRows(); });
 $('unit').addEventListener('change', () => {
-  try { globalThis.localStorage?.setItem(`objectfinder.unit.${$('building').value}`, $('unit').value); } catch { /* storage unavailable */ }
-  syncMoreFilters(); renderRows();
+  // Choosing an apartment in the filters selects its building in the model too.
+  const unit = state.units.find(u => u.id === $('unit').value);
+  const block = unit && state.siteModel ? state.siteModel.blocks.find(b => unitsOfBlock(b, [unit]).length) ?? null : null;
+  if (state.siteModel) {
+    state.block = block; state.blockUnits = block ? new Set(unitsOfBlock(block, state.units).map(u => u.id)) : null;
+    state.siteView?.select(block?.id ?? null);
+  }
+  chooseUnit($('unit').value);
 });
 $('more-filters').addEventListener('click', () => {
   const open = $('more-filters').getAttribute('aria-expanded') !== 'true';

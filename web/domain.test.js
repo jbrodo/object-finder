@@ -61,3 +61,14 @@ test('dates are written out in Italian', () => {
   assert.equal(longDate('2025-10-01'), '1 ottobre 2025');
   assert.equal(longDate(''), '');
 });
+
+import { changeText } from './domain.js';
+test('the latest period is compared with the same period one year earlier', () => {
+  const summary = seasonSummary([...rows, { id: 5, unit_id: 'u1', kind: 'cold', period_start: '2024-10-01', period_end: '2025-04-30', amount: '10' }], units);
+  assert.deepEqual([summary.previous.start, summary.previous.cold, summary.previous.hasHot], ['2024-10-01', 50, false]);
+  assert.equal(seasonSummary(rows.slice(0, 3), units).previous, null);
+  assert.equal(changeText(12.3, 10), '23% in più');
+  assert.equal(changeText(9, 10), '10% in meno');
+  assert.equal(changeText(10, 10), 'come');
+  assert.equal(changeText(5, 0), null);
+});

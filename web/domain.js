@@ -43,9 +43,22 @@ export function seasonSummary(rows, units) {
   const missing = units.filter(unit => !covered.has(unit.id))
     .map(unit => [unit.section, unit.label].filter(Boolean).join(' · '))
     .sort((a, b) => a.localeCompare(b, 'it', { numeric: true }));
+  // The same period one year earlier, when it was recorded, for a like-for-like comparison.
+  const yearBefore = date => `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`;
+  const before = rows.filter(row => row.period_start === yearBefore(latest.period_start) && row.period_end === yearBefore(latest.period_end));
+  const sum = (list, kind) => list.filter(row => row.kind === kind).reduce((acc, row) => acc + Math.round(Number(row.amount) * 1000), 0) / 1000;
+  const previous = before.length ? { start: before[0].period_start, end: before[0].period_end, cold: sum(before, 'cold'), hot: sum(before, 'hot'),
+    hasCold: before.some(row => row.kind === 'cold'), hasHot: before.some(row => row.kind === 'hot') } : null;
   return { start: latest.period_start, end: latest.period_end, cold: total('cold'), hot: total('hot'),
     hasCold: inPeriod.some(row => row.kind === 'cold'), hasHot: inPeriod.some(row => row.kind === 'hot'),
-    covered: units.filter(unit => covered.has(unit.id)).length, units: units.length, missing };
+    covered: units.filter(unit => covered.has(unit.id)).length, units: units.length, missing, previous };
+}
+
+// "12% in più" / "3% in meno" / "come"; null when there is nothing to compare with.
+export function changeText(current, previous) {
+  if (!Number.isFinite(previous) || previous <= 0 || !Number.isFinite(current)) return null;
+  const percent = Math.round((current - previous) / previous * 100);
+  return percent === 0 ? 'come' : `${Math.abs(percent)}% in ${percent > 0 ? 'più' : 'meno'}`;
 }
 
 // Table order: by apartment (natural order), period or amount; ties keep the most recent period first.

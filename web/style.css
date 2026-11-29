@@ -554,3 +554,26 @@ h1, h2, h3 { text-wrap: balance; }
 /* An excluded row folds to one line with "Annulla" until the deletion is completed. */
 .review-row.excluded > :not(.undo-row) { display: none; }
 .undo-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: #293f4d; font-size: .9375rem; }
+
+/* Consumption overview: the period's totals beside the complex model, which is the page's filter. */
+.water-overview { display: grid; gap: 16px 28px; margin: 8px 0 8px; }
+.water-overview.with-model { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: start; }
+.water-overview .site-view { margin: 0; }
+.season-summary { margin: 0; padding: 20px; background: #fff; border: 1px solid #dce4e9; border-radius: 16px; }
+.season-summary h2 { margin: 0; font-size: 1rem; color: #405665; font-weight: 600; }
+.season-scope { margin: 4px 0 16px; font-size: 1.125rem; font-weight: 600; color: #172b3a; }
+.season-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(15ch, 1fr)); gap: 16px 24px; }
+.season-facts dd { font-size: 1.75rem; line-height: 1.15; }
+.season-facts dd.season-change { font-size: .875rem; font-weight: 400; color: #405665; line-height: 1.35; }
+.site-units { margin-top: 10px; }
+.site-units-title { margin: 0 0 6px; font-size: .875rem; font-weight: 600; color: #293f4d; }
+.site-units-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.unit-chip { min-height: 36px; padding: 6px 14px; border: 1px solid #aab9c2; border-radius: 999px; background: #fff; color: #172b3a; font-weight: 500; }
+.unit-chip:hover { border-color: #1f5f8b; }
+.unit-chip[aria-pressed="true"] { background: #1f5f8b; border-color: #1f5f8b; color: #fff; }
+.selection-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 12px; padding: 4px 4px 4px 14px; border-radius: 999px; background: #cde5ff; color: #001d32; font-weight: 600; }
+.selection-chip[hidden] { display: none; }
+.chip-clear { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: #001d32; font-size: .9rem; }
+.chip-clear:hover { background: rgb(0 29 50 / .1); }
+@media (max-width: 900px) { .water-overview.with-model { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 750px) { .season-facts dd { font-size: 1.4rem; } .season-summary { padding: 16px; } }
