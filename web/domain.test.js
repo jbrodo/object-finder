@@ -48,3 +48,16 @@ test('the table sorts by apartment in natural order, by period or by amount', ()
   assert.deepEqual(sortRows(rows, units, { key: 'amount', dir: 'desc' }).map(r => r.id), [4, 1, 2, 3]);
   assert.equal(sortRows(rows, units).at(-1).id, 4, 'default: most recent period first');
 });
+
+import { longDate, userMessage } from './domain.js';
+test('people read the app\'s own sentences, never the browser\'s or a bug\'s text', () => {
+  assert.equal(userMessage(new Error('Sessione scaduta. Accedi di nuovo.'), 'x'), 'Sessione scaduta. Accedi di nuovo.');
+  assert.equal(userMessage(new TypeError('Failed to fetch'), 'x'), 'Connessione non riuscita. Controlla la rete e riprova.');
+  assert.equal(userMessage(new TypeError("Cannot read properties of undefined (reading 'id')"), 'Riprova.'), 'Riprova.');
+  assert.equal(userMessage(new Error(''), 'Riprova.'), 'Riprova.');
+  assert.equal(userMessage(null, 'Riprova.'), 'Riprova.');
+});
+test('dates are written out in Italian', () => {
+  assert.equal(longDate('2025-10-01'), '1 ottobre 2025');
+  assert.equal(longDate(''), '');
+});

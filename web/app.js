@@ -1,4 +1,4 @@
-import { canViewWater, formatAmount, formatDate, isPublicKey, seasonSummary, sortRows, sourceRef } from './domain.js';
+import { canViewWater, formatAmount, formatDate, isPublicKey, KIND_LABELS, KIND_NAMES, seasonSummary, sortRows, sourceRef, userMessage } from './domain.js';
 import { createReview } from './review.js';
 import { canReview, draftCount } from './review-domain.js';
 import { createPermissions } from './permissions.js';
@@ -231,8 +231,8 @@ function renderSummary() {
   const title = el('h2', `Ultimo periodo · ${formatDate(summary.start)} – ${formatDate(summary.end)}`); title.id = 'season-title';
   const facts = el('dl', null, 'season-facts');
   const fact = (label, value) => { const item = el('div'); item.append(el('dt', label), el('dd', value)); facts.append(item); };
-  if (summary.hasCold) fact('Acqua fredda', `${formatAmount(summary.cold)} m³`);
-  if (summary.hasHot) fact('Acqua calda', `${formatAmount(summary.hot)} m³`);
+  if (summary.hasCold) fact(KIND_NAMES.cold, `${formatAmount(summary.cold)} m³`);
+  if (summary.hasHot) fact(KIND_NAMES.hot, `${formatAmount(summary.hot)} m³`);
   fact('Appartamenti con dati', `${summary.covered} di ${summary.units}`);
   box.append(title, facts);
   if (summary.missing.length) {
@@ -313,7 +313,7 @@ function renderRows() {
     const tr = document.createElement('tr'); const unit = unitMap.get(row.unit_id);
     const unitLabel = unit ? [unit.section, unit.label].filter(Boolean).join(' · ') : 'Unità non disponibile';
     const period = `${formatDate(row.period_start)} – ${formatDate(row.period_end)}`;
-    const cells = [[unitLabel, 'c-unit'], [row.kind === 'cold' ? 'Fredda' : row.kind === 'hot' ? 'Calda' : 'Non specificata', 'c-kind'], [period, 'c-period nowrap'], [formatAmount(row.amount), 'c-amount']];
+    const cells = [[unitLabel, 'c-unit'], [KIND_LABELS[row.kind] ?? 'Non specificata', 'c-kind'], [period, 'c-period nowrap'], [formatAmount(row.amount), 'c-amount']];
     for (const [text, className] of cells) { const td = document.createElement('td'); td.textContent = text; td.className = className; tr.append(td); }
     const source = document.createElement('td'); source.className = 'source-cell c-source';
     const sourceRow = sourceMap.get(row.import_row_id); const sourceImport = sourceRow && imports.get(sourceRow.import_id);
@@ -343,7 +343,7 @@ function renderChart(rows) {
   const list = document.createElement('ol'); list.className = 'chart-list';
   for (const row of data) {
     const item = document.createElement('li'); const label = document.createElement('span');
-    label.textContent = `${formatDate(row.period_start)} – ${formatDate(row.period_end)} · ${row.kind === 'cold' ? 'Fredda' : 'Calda'}`;
+    label.textContent = `${formatDate(row.period_start)} – ${formatDate(row.period_end)} · ${KIND_LABELS[row.kind] ?? ''}`;
     const bar = document.createElement('span'); bar.className = 'chart-bar'; bar.style.width = `${max > 0 ? Math.max(0, Number(row.amount) / max * 100) : 0}%`;
     const value = document.createElement('strong'); value.textContent = `${formatAmount(row.amount)} m³`;
     item.append(label, bar, value); list.append(item);
@@ -351,8 +351,8 @@ function renderChart(rows) {
   chart.append(list); chart.hidden = false;
 }
 async function run(action) { notify(); try { await action(); } catch (error) {
-  if (state.token) setEmpty('Impossibile caricare i dati', error.message || 'Controlla la connessione e riprova.', { label: 'Riprova', run: () => run(action) });
-  else notify(error.message || 'Operazione non riuscita. Riprova.');
+  if (state.token) setEmpty('Impossibile caricare i dati', userMessage(error, 'Controlla la connessione e riprova.'), { label: 'Riprova', run: () => run(action) });
+  else notify(userMessage(error, 'Operazione non riuscita. Riprova.'));
 } }
 $('login-form').addEventListener('submit', event => {
   event.preventDefault(); notify(); $('login-error').hidden = true;
@@ -369,7 +369,7 @@ $('login-form').addEventListener('submit', event => {
       try { await request('/rest/v1/rpc/accept_my_invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* retried at next sign-in */ }
       await run(loadProjects);
     } finally { button.disabled = false; button.textContent = 'Accedi'; $('login-status').hidden = true; $('login-status').textContent = ''; }
-  })().catch(error => { $('login-error').textContent = error.message || 'Accesso non riuscito. Riprova.'; $('login-error').hidden = false; });
+  })().catch(error => { $('login-error').textContent = userMessage(error, 'Accesso non riuscito. Riprova.'); $('login-error').hidden = false; });
 });
 $('logout').addEventListener('click', async () => {
   if (permissions.isBusy() || buildingManager.isBusy()) { notify('Attendi il termine dell’operazione prima di uscire.'); return; }

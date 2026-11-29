@@ -1,4 +1,4 @@
-import { sourceRef } from './domain.js';
+import { KIND_NAMES, longDate, sourceRef, userMessage } from './domain.js';
 import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod, WARNING_FIELDS } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, readSheetGrid, seasonMismatch, sheetOf, sourceExcerpt, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, WARNING_LABELS, warningSummary, XLSX_MIME } from './xlsx-import.js';
@@ -11,19 +11,32 @@ const el = (tag, text, className) => {
 };
 const uuidFilter = id => `eq.${id}`;
 
-export function createReview({ root, context, allRows, request, uploadDocument, downloadDocument, close }) {
+export function createReview({ root, context, allRows, request, uploadDocument, downloadDocument, close, undoDelay = 8000 }) {
   let epoch = 0, draft = null, rows = [], units = [], dirty = new Set(), checked = new Set(), busy = false;
   let documents = [], objectUrls = [];
   let contextSnapshot, showSource = () => {};
   const grids = new Map(); // document id → its sheets, read once per session
   let sheetGrid = null; const rowSlots = new Map(); // phones: the source cells shown inside each row
 
+  // An excluded row disappears at once but is deleted only after a few seconds, so it can be
+  // brought back; publishing or leaving completes it first.
+  let pendingRemoval = null;
+  async function flushRemoval() {
+    const item = pendingRemoval; if (!item) return true;
+    pendingRemoval = null; clearTimeout(item.timer);
+    try {
+      const query = new URLSearchParams({ id: uuidFilter(item.row.id), import_id: uuidFilter(item.draftId) });
+      const result = await request(`/rest/v1/water_import_rows?${query}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+      if (!Array.isArray(result) || result.length !== 1) throw new Error();
+      item.form.remove(); status('Riga esclusa.'); return true;
+    } catch { item.restore('Impossibile escludere la riga: è di nuovo nell’elenco. Riprova.'); return false; }
+  }
   function hasUnsaved() { return dirty.size > 0; }
   function clearUrls() { for (const url of objectUrls) URL.revokeObjectURL(url); objectUrls = []; }
   function leave() {
     if (busy) { status('Attendi il termine dell’operazione.'); return false; }
     if (hasUnsaved() && !globalThis.confirm('Ci sono modifiche non salvate. Vuoi uscire dalla revisione?')) return false;
-    epoch++; clearUrls(); dirty.clear(); checked.clear(); root.replaceChildren(); close(); return true;
+    flushRemoval(); epoch++; clearUrls(); dirty.clear(); checked.clear(); root.replaceChildren(); close(); return true;
   }
   function status(text, error = false) {
     const target = root.querySelector('[data-review-status]');
@@ -33,7 +46,14 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const button = el('button', text, className); button.type = 'button'; button.addEventListener('click', handler); return button;
   }
   function createField(labelText, input) {
-    const label = el('label', labelText); label.append(input); return label;
+    const label = el('label', labelText); label.append(input);
+    // Date fields repeat the date in words: the browser may show them as mm/dd/yyyy.
+    if (input.type === 'date') {
+      const echo = el('small', longDate(input.value), 'date-echo'); echo.setAttribute('aria-hidden', 'true');
+      input.addEventListener('change', () => { echo.textContent = longDate(input.value); });
+      label.append(echo);
+    }
+    return label;
   }
   // File picker in the page's language and style; the native input stays focusable underneath.
   function fileField(labelText, file) {
@@ -162,6 +182,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const publishNote = el('p', '', 'publish-note'); publishNote.tabIndex = -1; let publishButton = null;
     async function publishRows() {
       if (busy) return;
+      if (pendingRemoval && !(await flushRemoval())) return;
       busy = true; syncConfirm(); if (publishButton) publishButton.disabled = true;
       publishNote.className = 'publish-note'; publishNote.setAttribute('role', 'status'); publishNote.textContent = 'Pubblicazione in corso…';
       try {
@@ -255,7 +276,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         event.preventDefault(); if (busy || !file.files?.[0]) return;
         busy = true; button.disabled = true; root._syncConfirm(); status('Caricamento del documento…');
         try { const doc = await uploadDocument(file.files[0], contextSnapshot, draft.id); documents.push(doc); renderList(); file.value = ''; file.dispatchEvent?.(new Event('change')); status('Documento caricato.'); }
-        catch (error) { status(error.message || 'Caricamento non riuscito. Riprova.', true); }
+        catch (error) { status(userMessage(error, 'Caricamento non riuscito. Riprova.'), true); }
         finally { busy = false; button.disabled = false; root._syncConfirm(); }
       });
       more.append(form); section.append(more);
@@ -581,7 +602,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     const flagged = field => warnings.filter(code => WARNING_FIELDS[code] === field).map(code => WARNING_LABELS[code] ?? code);
     const fields = el('div', null, 'review-fields');
     const unit = select([{ value: '', label: 'Seleziona' }, ...units.map(u => ({ value: u.id, label: [u.section, u.label].filter(Boolean).join(' · ') }))], row.unit_id);
-    const kind = select([{ value: '', label: 'Seleziona' }, { value: 'cold', label: 'Acqua fredda' }, { value: 'hot', label: 'Acqua calda' }], row.kind);
+    const kind = select([{ value: '', label: 'Seleziona' }, { value: 'cold', label: KIND_NAMES.cold }, { value: 'hot', label: KIND_NAMES.hot }], row.kind);
     const start = input('date', row.period_start); const end = input('date', row.period_end);
     const amount = input('text', row.amount == null ? '' : String(row.amount).replace('.', ',')); amount.inputMode = 'decimal';
     const entries = [['Appartamento', unit], ['Tipo di acqua', kind], ['Dal', start], ['Al', end], ['Consumo (m³)', amount]];
@@ -608,16 +629,19 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     let advance = false;
     const note = el('p', '', 'row-note'); note.setAttribute('role', 'status');
     const remove = makeButton('Escludi riga', async () => {
-      if (busy || !globalThis.confirm('Escludere definitivamente questa riga dalla bozza?')) return;
-      busy = true; remove.disabled = true; root._syncConfirm();
-      try {
-        const query = new URLSearchParams({ id: uuidFilter(row.id), import_id: uuidFilter(draft.id) });
-        const result = await request(`/rest/v1/water_import_rows?${query}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
-        if (!Array.isArray(result) || result.length !== 1) throw new Error();
-        dirty.delete(row.id); checked.delete(row.id); rows = rows.filter(item => item.id !== row.id); form.remove();
-        status('Riga esclusa.');
-      } catch { error.textContent = 'Impossibile escludere la riga. Riprova.'; }
-      finally { busy = false; remove.disabled = false; root._syncConfirm(); }
+      if (busy) return;
+      if (pendingRemoval && !(await flushRemoval())) return;
+      const index = rows.indexOf(row); const wasChecked = checked.has(row.id); const wasDirty = dirty.has(row.id);
+      rows = rows.filter(item => item.id !== row.id); checked.delete(row.id); dirty.delete(row.id);
+      const undo = el('div', null, 'undo-row'); undo.setAttribute('role', 'status');
+      const restore = message => {
+        if (pendingRemoval?.row === row) { clearTimeout(pendingRemoval.timer); pendingRemoval = null; }
+        rows.splice(Math.min(index, rows.length), 0, row); if (wasChecked) checked.add(row.id); if (wasDirty) dirty.add(row.id);
+        undo.remove(); form.classList?.remove('excluded'); error.textContent = message ?? ''; syncVerify(); root._syncConfirm(); remove.focus?.();
+      };
+      undo.append(el('span', `Esclusa dalla bozza: ${rowName}.`), makeButton('Annulla', () => restore(), 'button text'));
+      form.append(undo); form.classList?.add('excluded'); root._syncConfirm();
+      pendingRemoval = { row, form, draftId: draft.id, restore, timer: setTimeout(flushRemoval, undoDelay) };
     }, 'button text remove-row');
     remove.disabled = !editable;
     function syncVerify() {

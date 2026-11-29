@@ -549,3 +549,8 @@ h1, h2, h3 { text-wrap: balance; }
 .sort-button.active::after { opacity: 1; }
 .sort-button.active.asc::after { transform: rotate(-135deg) translate(-2px, 0); }
 .sort-button:hover { color: #1f5f8b; }
+.date-echo { display: block; margin-top: 4px; font-size: .8125rem; font-weight: 400; color: #405665; }
+.date-echo:empty { display: none; }
+/* An excluded row folds to one line with "Annulla" until the deletion is completed. */
+.review-row.excluded > :not(.undo-row) { display: none; }
+.undo-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: #293f4d; font-size: .9375rem; }

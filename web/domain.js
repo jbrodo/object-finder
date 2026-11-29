@@ -59,3 +59,22 @@ export function sortRows(rows, units, { key = 'period', dir = 'desc' } = {}) {
   const sign = dir === 'asc' ? 1 : -1;
   return rows.slice().sort((a, b) => sign * compare(a, b) || b.period_end.localeCompare(a.period_end));
 }
+
+// Messages people may read: only the app's own sentences. A network failure or a bug in the code
+// (TypeError and other built-in errors) gets a plain sentence instead of the browser's text.
+export function userMessage(error, fallback) {
+  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message ?? '')) return 'Connessione non riuscita. Controlla la rete e riprova.';
+  if (error?.constructor === Error && typeof error.message === 'string' && error.message.trim()) return error.message;
+  return fallback;
+}
+
+// A date written out in Italian ("1 ottobre 2025"), shown next to date fields so day and month
+// cannot be swapped whatever the browser's language.
+export function longDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+  if (!match) return '';
+  return new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(+match[1], +match[2] - 1, +match[3])));
+}
+
+export const KIND_LABELS = { cold: 'Fredda (AFS)', hot: 'Calda (ACS)' };
+export const KIND_NAMES = { cold: 'Acqua fredda (AFS)', hot: 'Acqua calda (ACS)' };

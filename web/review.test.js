@@ -278,3 +278,31 @@ test('rows without warnings are checked together after a confirmation naming how
     assert.ok(focused && walk(next).includes(focused), 'focus moves to the next row to check');
   } finally { delete globalThis.document; delete globalThis.Option; delete globalThis.confirm; }
 });
+
+test('an excluded row can be brought back before it is deleted', async () => {
+  globalThis.document = { createElement: tag => new Node(tag) };
+  globalThis.Option = class extends Node { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } };
+  try {
+    const base = { unit_id: 'u1', kind: 'cold', amount: '1', period_start: '2023-10-01', period_end: '2024-09-30', source_warnings: [] };
+    const rows = [{ ...base, id: 'a', source_row: 'AFS!B2' }, { ...base, id: 'b', source_row: 'AFS!B3' }];
+    const root = new Node('section'); const deletes = [];
+    const grants = ['view', 'import', 'edit'].map(permission => ({ project_id: 'p', user_id: 'user', feature: 'water', permission }));
+    const review = createReview({ root, close() {}, undoDelay: 5, context: () => ({ projectId: 'p', buildingId: 'b', userId: 'user', grants }),
+      allRows: async table => ({ water_imports: [{ id: 'd', source_name: 'consumi.xlsx', created_by: 'user', confirmed_at: null }],
+        water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: rows, water_import_documents: [] })[table],
+      request: async (path, options) => { if (options?.method === 'DELETE') { deletes.push(path); return [{}]; } return []; } });
+    await review.open(); await byText(root, 'consumi.xlsx').events.click();
+    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === sourceRef(source)));
+    const form = rowForm('AFS!B2');
+    await byText(form, 'Escludi riga').events.click();
+    assert.ok(walk(form).some(n => n.textContent === `Esclusa dalla bozza: ${sourceRef('AFS!B2')}.`));
+    byText(form, 'Annulla').events.click();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(deletes.length, 0, 'nothing is deleted after «Annulla»');
+    assert.ok(rowForm('AFS!B2'), 'the row is back');
+    await byText(form, 'Escludi riga').events.click();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(deletes.length, 1, 'without «Annulla» the row is deleted after the delay');
+    assert.equal(rowForm('AFS!B2'), undefined);
+  } finally { delete globalThis.document; delete globalThis.Option; }
+});
