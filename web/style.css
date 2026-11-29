@@ -660,3 +660,14 @@ h1, h2, h3 { text-wrap: balance; }
 .review-row[data-collapsed="true"] > :not(.review-row-heading):not(.undo-row) { display: none; }
 /* The sticky footer never covers the last row. */
 .review-rows { padding-bottom: 140px; }
+
+/* Secondary pages show their path: project, the pages above as links, the current page. */
+.crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 12px 0 0; padding: 0; list-style: none; font-size: .9375rem; }
+.crumbs li { display: inline-flex; align-items: center; gap: 8px; }
+.crumbs li + li::before { content: "›"; color: #8597a3; }
+.crumb-link { padding: 0; min-height: 44px; }
+.crumb-context { color: #526571; }
+.crumb-current { color: #293f4d; font-weight: 600; }
+/* Closed, the import button shows an upload arrow, not a navigation chevron. */
+.xlsx-import:not([open]) > summary::before { width: 16px; height: 16px; margin: 0 10px 0 0; border: 0; transform: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 11V2M4.5 5.5 8 2l3.5 3.5M2.5 11v2.5h11V11'/%3E%3C/svg%3E") no-repeat center / contain; }

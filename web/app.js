@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const WATER = 'Consumi d’acqua';
 const sections = new Map(); // project id → section chosen in this session
 const state = { sort: { key: 'period', dir: 'desc' }, token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
-const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value, buildingName: state.buildings.find(b => b.id === $('building').value)?.name ?? '',
+const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', buildingId: $('building').value, buildingName: state.buildings.find(b => b.id === $('building').value)?.name ?? '',
   userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
     $('review-panel').hidden = true; $('dashboard-main').hidden = false; $('product-label').textContent = WATER; run(loadConsumption);
   } });
@@ -22,7 +22,7 @@ const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('
 const objectsHome = createObjects({ root: $('objects-home'), controls: $('objects-filters'), context: () => ({ projectId: $('project').value }), allRows,
   onPage: open => $('dashboard-main').classList?.toggle('object-open', open),
   downloadPhoto: async path => new Blob([await (await storageRequest(`/storage/v1/object/authenticated/object-photos/${path.split('/').map(encodeURIComponent).join('/')}`)).arrayBuffer()]) });
-const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value, backLabel: HEADINGS[currentMode][0] }), allRows, request,
+const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value, projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', backLabel: HEADINGS[currentMode][0] }), allRows, request,
   close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });
 let config;
 try { config = await import('./config.js'); } catch { config = null; }

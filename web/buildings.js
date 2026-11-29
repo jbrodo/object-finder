@@ -1,3 +1,4 @@
+import { crumbs } from './domain.js';
 import { EXAMPLE_MODEL, formatSiteModel, mountSiteView, parseSiteModel, SiteModelError, updateBlock } from './site-model.js';
 import { createMap, searchAddress, validCoords } from './map.js';
 
@@ -100,8 +101,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
   let epoch = 0, busy = false;
   async function open() {
     const current = ++epoch, project = context().projectId; root.replaceChildren();
-    const back = make('button', context().backLabel ?? 'Consumi d’acqua'); back.type = 'button'; back.className = 'button text review-back';
-    back.addEventListener('click', () => { if (!busy) { epoch++; close(); } }); root.append(back, make('h1', 'Condomini'));
+    root.append(crumbs([{ label: context().projectName }, { label: context().backLabel ?? 'Consumi d’acqua', action: () => { if (!busy) { epoch++; close(); } } }, { label: 'Condomini' }]), make('h1', 'Condomini'));
     root.append(make('p', 'I condomini servono ai consumi d’acqua. Collegarli a un luogo è facoltativo: l’analisi inventario lo indicherà accanto a quel luogo.'));
     const status = make('p', 'Caricamento…'); status.setAttribute('role', 'status'); root.append(status);
     try {

@@ -91,3 +91,17 @@ export function longDate(value) {
 
 export const KIND_LABELS = { cold: 'Fredda (AFS)', hot: 'Calda (ACS)' };
 export const KIND_NAMES = { cold: 'Acqua fredda (AFS)', hot: 'Acqua calda (ACS)' };
+
+// The path to a secondary page: the project for context, then the pages above it as links, then
+// the current page. Every project page uses it in place of a single back link.
+export function crumbs(items) {
+  const nav = document.createElement('nav'); nav.className = 'crumbs'; nav.setAttribute('aria-label', 'Percorso');
+  const list = document.createElement('ol');
+  items.filter(item => item?.label).forEach((item, index, all) => {
+    const li = document.createElement('li');
+    if (item.action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'button text crumb-link'; b.textContent = item.label; b.addEventListener('click', item.action); li.append(b); }
+    else { const span = document.createElement('span'); span.textContent = item.label; span.className = index === all.length - 1 ? 'crumb-current' : 'crumb-context'; if (index === all.length - 1) span.setAttribute('aria-current', 'page'); li.append(span); }
+    list.append(li);
+  });
+  nav.append(list); return nav;
+}

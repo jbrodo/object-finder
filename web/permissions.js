@@ -1,3 +1,4 @@
+import { crumbs } from './domain.js';
 import { renderMembers, memberError, roleLabel } from './members.js';
 
 const node = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
@@ -14,7 +15,7 @@ export function createPermissions({ root, request, allRows, context, close }) {
   const button = (text, action) => { const b = node('button', text); b.type = 'button'; b.className = 'button text'; b.addEventListener('click', action); return b; };
   async function open(flash) {
     const current = ++epoch, { projectId: project, projectName, userId } = context();
-    root.replaceChildren(); const back = button(context().backLabel ?? 'Indietro', () => { if (!busy) { epoch++; close(); } }); back.className = 'button text review-back'; root.append(back);
+    root.replaceChildren(); root.append(crumbs([{ label: projectName }, { label: context().backLabel ?? 'Indietro', action: () => { if (!busy) { epoch++; close(); } } }, { label: 'Membri e permessi' }]));
     root.append(node('h1', 'Membri e permessi'));
     const intro = node('p', 'Prima le persone del progetto e il loro ruolo, poi le funzioni e cosa può fare ognuno. I permessi delle funzioni valgono per tutti, anche per il proprietario: spunta anche i tuoi.'); intro.className = 'review-lead'; root.append(intro);
     const status = node('p', flash?.done ?? 'Caricamento dei membri…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); root.append(status);

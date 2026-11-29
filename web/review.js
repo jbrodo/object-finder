@@ -1,4 +1,4 @@
-import { formatDate, KIND_LABELS, longDate, sourceRef, userMessage } from './domain.js';
+import { crumbs, formatDate, KIND_LABELS, longDate, sourceRef, userMessage } from './domain.js';
 import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod, WARNING_FIELDS } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, readSheetGrid, seasonMismatch, sheetOf, sourceExcerpt, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, WARNING_LABELS, warningSummary, XLSX_MIME } from './xlsx-import.js';
@@ -72,9 +72,9 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     field.value = value || ''; field.required = true; return field;
   }
   // One back link per view: the draft goes back to the list, the list back to the dashboard.
-  function clearRoot(title, description, back = makeButton('Consumi d’acqua', leave, 'button text review-back')) {
+  function clearRoot(title, description, trail = [{ label: 'Consumi d’acqua', action: leave }, { label: 'Importazioni' }]) {
     root.replaceChildren();
-    root.append(back);
+    root.append(crumbs([{ label: contextSnapshot?.projectName }, ...trail]));
     root.append(el('h1', title));
     root.append(el('p', description, 'review-lead'));
     const message = el('p', '', 'review-status'); message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite'); message.setAttribute('data-review-status', ''); root.append(message);
@@ -116,10 +116,10 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   async function loadDraft(item) {
     const current = ++epoch; clearUrls(); draft = item; dirty.clear(); checked.clear();
-    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.', makeButton('Importazioni', () => {
+    clearRoot(item.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.', [{ label: 'Consumi d’acqua', action: leave }, { label: 'Importazioni', action: () => {
       if (busy) { status('Attendi il termine dell’operazione.'); return; }
       if (!hasUnsaved() || globalThis.confirm('Ci sono modifiche non salvate. Vuoi tornare all’elenco?')) open();
-    }, 'button text review-back'));
+    } }, { label: item.source_name }]);
     status('Caricamento delle righe…');
     try {
       const filters = { import_id: uuidFilter(item.id), project_id: uuidFilter(contextSnapshot.projectId), building_id: uuidFilter(contextSnapshot.buildingId) };
