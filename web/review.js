@@ -93,14 +93,30 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     if (!editable) root.append(el('p', 'Solo chi ha creato questa bozza può modificarla o confermarla.', 'review-info'));
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
     if (!units.length) root.append(el('p', 'Non ci sono appartamenti in questo edificio. Aggiungine uno per completare la revisione.', 'review-info'));
-    if (mayConfirm) renderCreateUnit();
-    if (editable && rows.length) root.append(renderUnits(mayConfirm), renderPeriods());
     const layout = el('div', null, 'review-layout');
     layout.append(renderDocuments(editable));
     const list = el('div', null, 'review-rows');
     if (!rows.length) list.append(el('p', 'Questa bozza non contiene righe. Non può essere confermata.', 'empty'));
     for (const row of rows) list.append(renderRow(row, editable));
-    layout.append(list); root.append(layout);
+    layout.append(list);
+    const progress = el('span', '', 'step-summary');
+    if (editable && rows.length) {
+      // Three steps in the order the work is done; only the first unfinished one is open.
+      const noUnit = rows.filter(row => !row.unit_id).length;
+      const noDates = rows.filter(row => validPeriod(row.period_start || '', row.period_end || '')).length;
+      const lines = (n, what) => `${n} ${n === 1 ? 'riga' : 'righe'} ${what}`;
+      const steps = [
+        step(1, 'Appartamenti', noUnit ? lines(noUnit, 'senza appartamento') : 'Tutte le righe hanno un appartamento', !noUnit,
+          renderUnits(mayConfirm), ...(mayConfirm ? [renderCreateUnit()] : [])),
+        step(2, 'Periodi', noDates ? lines(noDates, 'senza date') : 'Tutte le righe hanno le date', !noDates, renderPeriods()),
+        step(3, 'Controlla le righe', progress, false, layout),
+      ];
+      const current = steps.find(item => !item._done) ?? steps[2]; current.open = true;
+      root.append(...steps);
+    } else {
+      if (mayConfirm) root.append(renderCreateUnit());
+      root.append(el('h2', 'Righe della bozza', 'review-rows-title'), layout);
+    }
     const footer = el('div', null, 'review-footer');
     const help = el('p', 'Salva le modifiche e conferma di aver controllato ogni riga.', 'review-info');
     const confirmButton = makeButton('Conferma importazione', async () => {
@@ -118,11 +134,19 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     footer.append(help, confirmButton); root.append(footer);
     function syncConfirm() {
       confirmButton.disabled = !mayConfirm || busy || !rows.length || dirty.size > 0 || checked.size !== rows.length;
+      progress.textContent = `${checked.size} di ${rows.length} ${rows.length === 1 ? 'riga controllata' : 'righe controllate'}`;
     }
     root._syncConfirm = syncConfirm; syncConfirm();
   }
+  function step(number, title, summary, done, ...content) {
+    const details = el('details', null, done ? 'review-step done' : 'review-step'); details._done = done;
+    const head = el('summary'); head.append(el('h2', `${number} · ${title}`));
+    head.append(typeof summary === 'string' ? el('span', summary, 'step-summary') : summary);
+    const body = el('div', null, 'review-step-body'); body.append(...content);
+    details.append(head, body); return details;
+  }
   function renderDocuments(editable) {
-    const section = el('section', null, 'review-documents'); section.append(el('h2', 'Documento originale'));
+    const section = el('section', null, 'review-documents'); section.append(el('h3', 'Documento originale'));
     const list = el('div'); const preview = el('div', null, 'document-preview');
     async function show(doc) {
       const current = epoch;
@@ -258,8 +282,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   function renderUnits(canCreate) {
     const groups = unitGroups(rows, units, { canCreate });
     const unitName = unit => [unit.section, unit.label].filter(Boolean).join(' · ');
-    const details = el('details', null, 'unit-assign'); details.open = groups.some(group => group.missing > 0);
-    details.append(el('summary', 'Collega gli appartamenti'));
+    const details = el('div', null, 'unit-assign');
     details.append(el('p', canCreate
       ? 'Per ogni appartamento letto dal documento è proposto quello con la stessa etichetta oppure un nuovo appartamento. Controlla le proposte e collega tutte le righe in una volta.'
       : 'Per ogni appartamento letto dal documento è proposto quello con la stessa etichetta. Per creare appartamenti nuovi serve il permesso di modifica dei consumi.', 'review-info'));
@@ -334,8 +357,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   }
   function renderPeriods() {
     const groups = periodGroups(rows);
-    const details = el('details', null, 'period-assign'); details.open = groups.some(group => group.missing > 0);
-    details.append(el('summary', 'Assegna i periodi'));
+    const details = el('div', null, 'period-assign');
     details.append(el('p', 'Le sigle del documento, come «23/24», non indicano date precise. Inserisci inizio e fine una volta per tutte le righe con la stessa sigla; puoi comunque correggere le singole righe.', 'review-info'));
     for (const group of groups) {
       const count = group.rows.length; const plural = count === 1 ? 'riga' : 'righe';
@@ -380,7 +402,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     return details;
   }
   function renderCreateUnit() {
-    const details = el('details', null, 'add-unit'); details.append(el('summary', 'Aggiungi appartamento'));
+    const details = el('details', null, 'add-unit'); details.append(el('summary', 'Aggiungi un appartamento a mano'));
     const form = el('form', null, 'add-unit-form');
     const label = input('text', ''); label.maxLength = 120;
     const section = input('text', ''); section.required = false; section.maxLength = 80;
@@ -399,11 +421,11 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       } catch { status('Impossibile aggiungere l’appartamento. Controlla che non esista già e riprova.', true); }
       finally { busy = false; submit.disabled = false; }
     });
-    details.append(form); root.append(details);
+    details.append(form); return details;
   }
   function renderRow(row, editable) {
     const form = el('form', null, 'review-row');
-    const head = el('div', null, 'review-row-heading'); head.append(el('h2', row.source_row || 'Riga importata'));
+    const head = el('div', null, 'review-row-heading'); head.append(el('h3', row.source_row || 'Riga importata'));
     const source = el('p', `Estratto: appartamento ${row.source_unit_label || 'non rilevato'} · periodo ${row.source_period_label || 'non rilevato'} · valore ${row.source_amount || 'non rilevato'}`, 'source-values');
     form.append(head, source);
     if (Array.isArray(row.source_warnings) && row.source_warnings.length) form.append(el('p', 'Questa riga contiene valori da verificare con particolare attenzione.', 'review-warning'));
