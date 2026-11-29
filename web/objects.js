@@ -29,6 +29,10 @@ export function whereLine(object, places) {
   return parts.length ? parts.join(' · ') : hasGps(object) ? 'Solo posizione GPS' : 'Posizione non indicata';
 }
 
+// Whether the object has a place written down: without one the "where" line is a placeholder and
+// must not look like an answer.
+export const hasPlace = object => Boolean(object.place_id || object.place?.trim());
+
 // "GPS ±8 m · 3 giorni fa"
 export function gpsLine(object, now = Date.now()) {
   if (!hasGps(object)) return '';
@@ -139,7 +143,7 @@ export function createObjects({ root, controls, context, allRows, downloadPhoto,
     const list = el('ul', null, 'object-list');
     for (const object of shown) {
       const item = el('li'); const link = el('button', null, 'object-row'); link.type = 'button';
-      link.append(el('strong', object.name || 'Oggetto senza nome', 'object-name'), el('span', whereLine(object, places), 'object-where'));
+      link.append(el('strong', object.name || 'Oggetto senza nome', 'object-name'), el('span', whereLine(object, places), hasPlace(object) ? 'object-where' : 'object-where unknown'));
       const facts = [object.category, STATUS[object.status] && object.status !== 'active' ? STATUS[object.status] : null, gpsLine(object)].filter(Boolean);
       if (facts.length) link.append(el('span', facts.join(' · '), 'object-facts'));
       const loan = loanLine(object); if (loan) link.append(el('span', loan.text, loan.overdue ? 'object-loan overdue' : 'object-loan'));
@@ -163,7 +167,7 @@ export function createObjects({ root, controls, context, allRows, downloadPhoto,
       for (const object of located) {
         const point = [object.latitude, object.longitude]; bounds.push(point);
         const marker = L.circleMarker(point, { radius: 8, color: '#ffffff', weight: 2, fillColor: object.status === 'archived' ? '#52606d' : '#1f5f8b', fillOpacity: 1 }).addTo(map);
-        const popup = el('div', null, 'object-popup'); popup.append(el('strong', object.name), el('span', whereLine(object, places)));
+        const popup = el('div', null, 'object-popup'); popup.append(el('strong', object.name), el('span', whereLine(object, places), hasPlace(object) ? null : 'object-where unknown'));
         const openButton = el('button', 'Apri la scheda', 'button text'); openButton.type = 'button'; openButton.addEventListener('click', () => showObject(object));
         popup.append(openButton); marker.bindPopup(popup); marker.bindTooltip(object.name);
       }
@@ -186,7 +190,7 @@ export function createObjects({ root, controls, context, allRows, downloadPhoto,
     // Answer panel (DESIGN.md): label, then the answer, then the facts and the action.
     const where = el('section', null, 'answer-panel where'); where.setAttribute('aria-labelledby', `where-${object.id}`);
     const whereTitle = el('h3', 'Dove si trova', 'answer-label'); whereTitle.id = `where-${object.id}`;
-    where.append(whereTitle, el('p', whereLine(object, places), 'answer'));
+    where.append(whereTitle, el('p', whereLine(object, places), hasPlace(object) ? 'answer' : 'answer unknown'));
     if (hasGps(object)) {
       where.append(el('p', `${gpsLine(object)} · ${formatCoords(object.latitude, object.longitude)}`, 'answer-fact'));
       const go = el('a', 'Indicazioni', 'button primary directions'); go.href = directionsUrl(object.latitude, object.longitude); go.target = '_blank'; go.rel = 'noopener';

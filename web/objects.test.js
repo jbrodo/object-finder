@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { ago, directionsUrl, filterObjects, gpsLine, loanLine, whereLine } from './objects.js';
+import { ago, directionsUrl, hasPlace, filterObjects, gpsLine, loanLine, whereLine } from './objects.js';
 
 const places = [{ id: 'h', parent_id: null, name: 'Casa' }, { id: 'c', parent_id: 'h', name: 'Cantina' }, { id: 'b', parent_id: null, name: 'Box' }];
 const now = Date.parse('2026-11-29T12:00:00Z');
@@ -36,4 +36,10 @@ test('filters search text, include nested places and hide archived objects by de
 
 test('directions lead to the GPS point and carry nothing else', () => {
   assert.equal(directionsUrl(45.4642035, 9.189982), 'https://www.google.com/maps/dir/?api=1&destination=45.464204,9.189982');
+});
+
+test('a missing place is told apart from a real answer', () => {
+  assert.equal(hasPlace({ place_id: 'c' }), true);
+  assert.equal(hasPlace({ place: ' sul ripiano ' }), true);
+  assert.equal(hasPlace({ place: '  ', latitude: 45, longitude: 9 }), false);
 });
