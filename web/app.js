@@ -133,7 +133,9 @@ async function loadProjects() {
 async function loadBuildings() {
   const generation = ++state.generation; const projectId = $('project').value;
   $('open-permissions').hidden = !state.memberships.some(m => m.project_id === projectId && ['owner', 'admin'].includes(m.role));
-  $('open-buildings').hidden = !state.memberships.some(m => m.project_id === projectId && ['owner', 'admin', 'editor'].includes(m.role));
+  // Buildings exist for water consumption only: the inventory never needs them.
+  $('open-buildings').hidden = !(state.features.some(f => f.project_id === projectId && f.feature === 'water' && f.enabled)
+    && state.memberships.some(m => m.project_id === projectId && ['owner', 'admin', 'editor'].includes(m.role)));
   $('open-inventory').hidden = !(state.features.some(f => f.project_id === projectId && f.feature === 'inventory_analytics' && f.enabled)
     && state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'inventory_analytics' && g.permission === 'view'));
   clearConsumption();

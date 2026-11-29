@@ -165,8 +165,12 @@ Progettare una sezione filtrabile per progetto, edificio e luogo, con un primo i
 - distribuzione su mappa quando la posizione è disponibile;
 - oggetti senza collocazione strutturata.
 
-Inventario e consumi condividono il riferimento all'edificio ma restano grandezze distinte. Eventuali
-correlazioni richiedono una domanda specifica e dati adeguati.
+L'edificio serve ai consumi d'acqua: oggetti e luoghi non lo richiedono e nessuna tabella
+dell'inventario vi fa riferimento. L'analisi inventario si fa per luogo (con i luoghi al suo interno)
+o sull'intero progetto; se un edificio è collegato a un luogo, il suo nome compare accanto a quel
+luogo. Nel web il pannello «Edifici» compare solo con la funzione consumi acqua attiva. Inventario e
+consumi restano grandezze distinte: eventuali correlazioni richiedono una domanda specifica e dati
+adeguati.
 
 ## Web e Android
 
@@ -198,9 +202,9 @@ Per una futura distribuzione Vercel collegata al repository: impostare Root Dire
 Command `npm run build` e Output Directory `dist`, con le variabili pubbliche `PUBLIC_SUPABASE_URL`
 e `PUBLIC_SUPABASE_ANON_KEY`. La build incorpora questi valori nel sito visibile ai visitatori:
 non usare credenziali privilegiate. Non è ancora stata effettuata una distribuzione né una prova
-end-to-end con Supabase reale. L'interfaccia permette di gestire gli edifici, abilitare le funzioni
-e assegnare i permessi ai membri (owner/admin); mostra un grafico per appartamento e una prima
-analisi inventario dei luoghi collegati all'edificio. L'analisi inventario richiede la relativa
+end-to-end con Supabase reale. L'interfaccia permette di gestire gli edifici (con i consumi attivi),
+abilitare le funzioni e assegnare i permessi ai membri (owner/admin); mostra un grafico per
+appartamento e una prima analisi inventario per luogo o per l'intero progetto. L'analisi inventario richiede la relativa
 funzione attiva e il permesso `inventory_analytics/view`.
 
 Il pannello «Membri e permessi» (owner/admin) gestisce anche i membri del progetto con le stesse

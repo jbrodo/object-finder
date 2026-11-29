@@ -12,7 +12,7 @@ export function createBuildings({ root, context, allRows, request, close }) {
     const current = ++epoch, project = context().projectId; root.replaceChildren();
     const back = make('button', 'Torna ai consumi'); back.type = 'button'; back.className = 'button text review-back';
     back.addEventListener('click', () => { if (!busy) { epoch++; close(); } }); root.append(back, make('h1', 'Edifici'));
-    root.append(make('p', 'Collega un edificio a un luogo strutturato per includere gli oggetti nell’analisi.'));
+    root.append(make('p', 'Gli edifici servono ai consumi d’acqua. Collegarli a un luogo è facoltativo: l’analisi inventario lo indicherà accanto a quel luogo.'));
     const status = make('p', 'Caricamento…'); status.setAttribute('role', 'status'); root.append(status);
     try {
       const [buildings, places] = await Promise.all([
