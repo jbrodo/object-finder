@@ -395,7 +395,7 @@ function renderRows() {
     const tr = document.createElement('tr'); const unit = unitMap.get(row.unit_id);
     const unitLabel = unit ? [unit.section, unit.label].filter(Boolean).join(' · ') : 'Unità non disponibile';
     const period = `${formatDate(row.period_start)} – ${formatDate(row.period_end)}`;
-    const cells = [[unitLabel, 'c-unit'], [KIND_LABELS[row.kind] ?? 'Non specificata', 'c-kind'], [period, 'c-period nowrap'], [formatAmount(row.amount), 'c-amount']];
+    const cells = [[unitLabel, 'c-unit'], [KIND_LABELS[row.kind] ?? 'Non specificata', 'c-kind'], [period, 'c-period nowrap'], [formatAmount(row.amount, { minimumFractionDigits: 1 }), 'c-amount']];
     for (const [text, className] of cells) { const td = document.createElement('td'); td.textContent = text; td.className = className; tr.append(td); }
     const source = document.createElement('td'); source.className = 'source-cell c-source';
     const sourceRow = sourceMap.get(row.import_row_id); const sourceImport = sourceRow && imports.get(sourceRow.import_id);

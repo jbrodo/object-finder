@@ -20,10 +20,10 @@ export function formatDate(value) {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
 }
 
-export function formatAmount(value) {
+export function formatAmount(value, { minimumFractionDigits = 0 } = {}) {
   const numeric = Number(value);
   return value !== null && value !== undefined && value !== '' && Number.isFinite(numeric)
-    ? new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3 }).format(numeric) : '—';
+    ? new Intl.NumberFormat('it-IT', { minimumFractionDigits, maximumFractionDigits: 3 }).format(numeric) : '—';
 }
 
 // "25-26 - AFS!F2" → "Foglio «25-26 - AFS» · cella F2"; other references (OCR) are shown as they are.

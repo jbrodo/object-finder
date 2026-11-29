@@ -624,3 +624,12 @@ h1, h2, h3 { text-wrap: balance; }
 .block-form .model-actions { grid-column: 1 / -1; }
 .model-editor > .model-actions { margin-bottom: 4px; }
 @media (max-width: 750px) { .block-form:not(:empty) { grid-template-columns: 1fr 1fr; } }
+
+/* Drafts list: the whole row opens the draft. */
+.draft-list li { position: relative; }
+.draft-list li:hover { background: #f4f7f9; }
+.draft-link::after { content: ""; position: absolute; inset: 0; }
+.draft-link:focus-visible { outline: none; }
+.draft-list li:has(.draft-link:focus-visible) { outline: 3px solid #8a5a00; outline-offset: 2px; border-radius: 4px; }
+/* Water type never breaks across lines in the phone cards. */
+.consumption-table td.c-kind { white-space: nowrap; }

@@ -1,4 +1,4 @@
-import { KIND_NAMES, longDate, sourceRef, userMessage } from './domain.js';
+import { formatDate, KIND_NAMES, longDate, sourceRef, userMessage } from './domain.js';
 import { canReview, confirmError, NEW_UNIT, periodGroups, publishSummary, reviewProgress, reviewRow, unitChanges, unitGroups, validPeriod, WARNING_FIELDS } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, readSheetGrid, seasonMismatch, sheetOf, sourceExcerpt, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, WARNING_LABELS, warningSummary, XLSX_MIME } from './xlsx-import.js';
@@ -95,10 +95,21 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       const pending = items.filter(item => !item.confirmed_at);
       if (importBox && !pending.length) importBox.open = true; // nothing to review: the import is the next step
       if (!pending.length) { root.append(el('div', 'Nessuna importazione da rivedere per questo condominio.', 'empty')); return; }
+      // Each draft says when it was created and how many rows it holds; the whole row opens it.
+      let counts = new Map();
+      try {
+        const ids = pending.map(item => item.id).filter(id => /^[0-9a-f-]{36}$/i.test(id));
+        const rowsOf = ids.length ? await allRows('water_import_rows', { ...filter, import_id: `in.(${ids.join(',')})`, select: 'import_id' }) : [];
+        for (const row of rowsOf) if (row.import_id) counts.set(row.import_id, (counts.get(row.import_id) ?? 0) + 1);
+      } catch { counts = new Map(); }
+      if (current !== epoch) return;
       const list = el('ul', null, 'draft-list');
       for (const item of pending) {
         const entry = el('li'); const button = makeButton(item.source_name, () => loadDraft(item), 'draft-link');
-        entry.append(button, el('span', item.created_by === contextSnapshot.userId ? 'Da rivedere' : 'Creata da un altro membro · sola lettura', 'draft-meta')); list.append(entry);
+        const n = counts.get(item.id);
+        const meta = [item.created_by === contextSnapshot.userId ? 'Da rivedere' : 'Creata da un altro membro · sola lettura',
+          item.created_at ? `creata il ${formatDate(item.created_at.slice(0, 10))}` : null, n ? `${n} ${n === 1 ? 'riga' : 'righe'}` : null].filter(Boolean).join(' · ');
+        entry.append(button, el('span', meta, 'draft-meta')); list.append(entry);
       }
       root.append(list);
     } catch { if (current === epoch) status('Impossibile caricare le importazioni. Torna indietro e riprova.', true); }

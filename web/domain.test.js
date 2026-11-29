@@ -16,7 +16,7 @@ test('configuration rejects secret and service role keys', () => {
   assert.equal(isPublicKey('header.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature'), false);
 });
 test('data display preserves missing values and Italian formatting', () => {
-  assert.equal(formatAmount(null), '—'); assert.equal(formatAmount('12.5'), '12,5');
+  assert.equal(formatAmount(null), '—'); assert.equal(formatAmount('12.5'), '12,5'); assert.equal(formatAmount('57', { minimumFractionDigits: 1 }), '57,0'); assert.equal(formatAmount('1.234', { minimumFractionDigits: 1 }), '1,234');
   assert.equal(formatDate('2024-12-31'), '31/12/2024'); assert.equal(formatDate(null), '—');
 });
 
