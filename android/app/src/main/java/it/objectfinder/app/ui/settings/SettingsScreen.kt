@@ -46,6 +46,7 @@ fun SettingsScreen(
     onSyncNow: () -> Unit,
     onOpenProjects: () -> Unit,
     onOpenMembers: () -> Unit,
+    onOpenWater: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -127,6 +128,7 @@ fun SettingsScreen(
                     OutlinedButton(onClick = onOpenProjects) { Text("Cambia o crea") }
                     OutlinedButton(onClick = onOpenMembers, enabled = active?.role != null) { Text("Membri") }
                 }
+                OutlinedButton(onClick = onOpenWater, enabled = active?.role != null) { Text("Consumi d’acqua") }
             }
         }
 

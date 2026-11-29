@@ -1,0 +1,315 @@
+import { canViewWater, formatAmount, formatDate, isPublicKey } from './domain.js';
+import { createReview } from './review.js';
+import { canReview } from './review-domain.js';
+import { createPermissions } from './permissions.js';
+import { createInventory } from './inventory-analytics.js';
+import { createBuildings } from './buildings.js';
+
+const $ = id => document.getElementById(id);
+const state = { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
+const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value,
+  userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
+    $('review-panel').hidden = true; $('dashboard-main').hidden = false; run(loadConsumption);
+  } });
+const permissions = createPermissions({ root: $('permissions-panel'), request, allRows, context: () => ({ projectId: $('project').value,
+  projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', userId: state.user.id }),
+  close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
+const inventory = createInventory({ root: $('inventory-panel'), context: () => ({ projectId: $('project').value }), allRows,
+  close: () => { $('inventory-panel').hidden = true; $('dashboard-main').hidden = false; } });
+const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('inventory-filters'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
+const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value }), allRows, request,
+  close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });
+let config;
+try { config = await import('./config.js'); } catch { config = null; }
+
+function notify(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
+function showAuth(signedIn) {
+  $('login-panel').hidden = signedIn; $('dashboard').hidden = !signedIn; $('logout').hidden = !signedIn;
+  $('account').textContent = signedIn ? state.user?.email || '' : '';
+}
+function setEmpty(title, message, action) {
+  const box = document.createElement('div'); box.className = 'empty';
+  const heading = document.createElement('strong'); heading.textContent = title;
+  const description = document.createElement('span'); description.textContent = message;
+  box.append(heading, description);
+  if (action) { const button = document.createElement('button'); button.className = 'button text empty-action'; button.textContent = action.label; button.addEventListener('click', action.run); box.append(button); }
+  $('results').replaceChildren(box); $('count').textContent = ''; $('scroll-hint').hidden = true;
+}
+function populate(select, entries, emptyLabel) {
+  select.replaceChildren();
+  if (!entries.length) { const option = new Option(emptyLabel, ''); select.add(option); select.disabled = true; return; }
+  for (const entry of entries) select.add(new Option(entry.name, entry.id));
+  select.disabled = false;
+}
+function setFiltersReady(ready) { for (const id of ['kind', 'unit', 'period']) $(id).disabled = !ready; }
+function clearConsumption() {
+  state.rows = []; state.units = []; state.sourceRows = []; state.imports = [];
+  $('water-chart').replaceChildren(); $('water-chart').hidden = true;
+  $('kind').value = 'all'; populate($('unit'), [], 'Tutti'); populate($('period'), [], 'Tutti'); setFiltersReady(false);
+}
+function validConfig() {
+  try {
+    const url = new URL(config?.supabaseUrl);
+    return (url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+      && !url.username && !url.password && !url.search && !url.hash && (url.pathname === '/' || url.pathname === '')
+      && isPublicKey(config?.supabaseAnonKey);
+  } catch { return false; }
+}
+async function request(path, options = {}, includeCount = false) {
+  const base = config.supabaseUrl.replace(/\/$/, '');
+  const response = await fetch(base + path, { ...options, redirect: 'error', headers: {
+    apikey: config.supabaseAnonKey, ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}), ...options.headers,
+  } });
+  if (!response.ok) {
+    if (response.status === 401 && state.token) { signOut(); throw new Error('Sessione scaduta. Accedi di nuovo.'); }
+    let detail = null; try { detail = await response.json(); } catch { /* no JSON body */ }
+    // status and the PostgreSQL error code let panels explain the problem; the message stays generic.
+    throw Object.assign(new Error(path.startsWith('/auth/') && (response.status === 401 || response.status === 400)
+      ? 'Accesso non riuscito. Controlla email e password.' : 'Non è stato possibile caricare i dati. Riprova.'),
+    { status: response.status, code: typeof detail?.code === 'string' ? detail.code : undefined, detail });
+  }
+  if (response.status === 204) return null; // e.g. RPCs returning void
+  const data = await response.json();
+  if (!includeCount) return data;
+  const count = response.headers.get('content-range')?.match(/\/(\d+)$/);
+  if (!count) throw new Error('Impossibile verificare che tutti i dati siano stati caricati.');
+  return { data, total: Number(count[1]) };
+}
+async function storageRequest(path, options = {}) {
+  const response = await fetch(config.supabaseUrl.replace(/\/$/, '') + path, { ...options, redirect: 'error', headers: {
+    apikey: config.supabaseAnonKey, Authorization: `Bearer ${state.token}`, ...options.headers,
+  } });
+  if (!response.ok) throw new Error('Documento non disponibile.');
+  return response;
+}
+async function uploadDocument(file, ctx, importId) {
+  const allowed = ['image/jpeg', 'image/png', 'application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+  if (!allowed.includes(file.type) || file.size < 1 || file.size > 6 * 1024 * 1024) throw new Error('Scegli un JPEG, PNG, PDF o XLSX fino a 6 MB.');
+  const id = crypto.randomUUID(); const path = `${ctx.projectId}/${importId}/${id}`;
+  const saved = await request('/rest/v1/water_import_documents', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ id, project_id: ctx.projectId, building_id: ctx.buildingId, import_id: importId, storage_path: path, filename: file.name, media_type: file.type }) });
+  if (!Array.isArray(saved) || saved.length !== 1) throw new Error('Impossibile registrare il documento.');
+  await storageRequest(`/storage/v1/object/water-documents/${path}`, { method: 'POST', headers: { 'Content-Type': file.type, 'x-upsert': 'false' }, body: file });
+  return saved[0];
+}
+async function downloadDocument(doc) {
+  const response = await storageRequest(`/storage/v1/object/authenticated/water-documents/${doc.storage_path}`);
+  return new Blob([await response.arrayBuffer()], { type: doc.media_type });
+}
+async function allRows(table, filters = {}) {
+  const result = [];
+  let offset = 0;
+  while (offset < 20000) {
+    const query = new URLSearchParams({ ...filters, limit: '500', offset: String(offset) });
+    const { data, total } = await request(`/rest/v1/${table}?${query}`, { headers: { Prefer: 'count=exact' } }, true);
+    if (!Array.isArray(data)) throw new Error('Risposta del server non valida.');
+    result.push(...data); offset += data.length;
+    if (offset >= total) return result;
+    if (!data.length) throw new Error('Impossibile completare il caricamento dei dati.');
+  }
+  throw new Error('Questo edificio ha troppi dati da caricare. Seleziona un altro edificio o contatta un amministratore.');
+}
+function signOut() {
+  review.invalidate(); permissions.invalidate(); inventory.invalidate(); inventoryHome.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('inventory-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
+  state.generation++; Object.assign(state, { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [] });
+  clearConsumption(); populate($('project'), [], 'Nessun progetto'); populate($('building'), [], 'Nessun edificio');
+  $('password').value = ''; $('account').textContent = ''; $('product-label').textContent = 'Area web'; $('results').replaceChildren(); showAuth(false);
+}
+async function loadProjects() {
+  const generation = ++state.generation;
+  setEmpty('Caricamento in corso', 'Stiamo cercando i tuoi progetti.');
+  const selected = $('project').value;
+  const [projects, features, grants, memberships] = await Promise.all([
+    allRows('projects', { select: 'id,name', order: 'name.asc,id.asc' }),
+    allRows('project_features', { select: 'project_id,feature,enabled', order: 'project_id.asc,feature.asc' }),
+    allRows('project_feature_grants', { select: 'project_id,user_id,feature,permission', user_id: `eq.${state.user.id}`, order: 'project_id.asc,feature.asc,permission.asc' }),
+    allRows('project_members', { select: 'project_id,user_id,role', user_id: `eq.${state.user.id}`, order: 'project_id.asc' }),
+  ]);
+  if (generation !== state.generation) return;
+  Object.assign(state, { projects, features, grants, memberships }); populate($('project'), projects, 'Nessun progetto');
+  if (projects.some(p => p.id === selected)) $('project').value = selected;
+  if (!projects.length) { setMode('none'); populate($('building'), [], 'Nessun edificio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
+  await loadBuildings();
+}
+async function loadBuildings() {
+  const generation = ++state.generation; const projectId = $('project').value;
+  $('open-permissions').hidden = !state.memberships.some(m => m.project_id === projectId && ['owner', 'admin'].includes(m.role));
+  // Buildings exist for water consumption only: the inventory never needs them.
+  $('open-buildings').hidden = !(state.features.some(f => f.project_id === projectId && f.feature === 'water' && f.enabled)
+    && state.memberships.some(m => m.project_id === projectId && ['owner', 'admin', 'editor'].includes(m.role)));
+  const water = canViewWater(state.features, state.grants, projectId, state.user.id);
+  const inventoryView = state.features.some(f => f.project_id === projectId && f.feature === 'inventory_analytics' && f.enabled)
+    && state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'inventory_analytics' && g.permission === 'view');
+  // The page opens on the active part of the project: water consumption, else the inventory analysis.
+  const mode = water ? 'water' : inventoryView ? 'inventory' : 'none';
+  setMode(mode);
+  $('open-inventory').hidden = !(water && inventoryView);
+  clearConsumption();
+  $('open-review').hidden = true;
+  state.buildings = [];
+  populate($('building'), [], 'Caricamento…');
+  if (mode === 'inventory') { $('results').replaceChildren(); $('count').textContent = ''; await inventoryHome.open(); return; }
+  if (mode === 'none') {
+    populate($('building'), [], 'Non disponibile');
+    const manager = state.memberships.some(m => m.project_id === projectId && ['owner', 'admin'].includes(m.role));
+    setEmpty('Nessuna funzione disponibile', manager
+      ? 'Attiva i consumi d’acqua o l’analisi inventario e assegna i permessi, anche a te stesso.'
+      : 'In questo progetto non hai accesso ai consumi d’acqua né all’analisi inventario. Contatta un amministratore del progetto.',
+    manager ? { label: 'Apri Membri e permessi', run: () => $('open-permissions').click() } : undefined);
+    return;
+  }
+  setEmpty('Caricamento in corso', 'Stiamo cercando gli edifici del progetto.');
+  const buildings = await allRows('buildings', { select: 'id,name', project_id: `eq.${projectId}`, order: 'name.asc,id.asc' });
+  if (generation !== state.generation) return;
+  state.buildings = buildings; populate($('building'), buildings, 'Nessun edificio');
+  if (!buildings.length) { setEmpty('Nessun edificio', 'Aggiungi un edificio al progetto per consultare i consumi.'); return; }
+  await loadConsumption();
+}
+const HEADINGS = {
+  water: ['Consumi', 'Consumi d’acqua', 'Consulta i dati registrati per periodo e appartamento.'],
+  inventory: ['Inventario', 'Analisi inventario', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.'],
+  none: ['Area web', 'Il tuo progetto', 'Le funzioni disponibili sul web dipendono da quelle attive nel progetto.'],
+};
+function setMode(mode) {
+  const [product, title, subtitle] = HEADINGS[mode];
+  $('product-label').textContent = product; $('dashboard-title').textContent = title; $('dashboard-subtitle').textContent = subtitle;
+  $('water-filters').hidden = mode !== 'water'; $('water-view').hidden = mode !== 'water';
+  $('inventory-home').hidden = mode !== 'inventory'; $('inventory-filters').hidden = mode !== 'inventory';
+  if (mode !== 'inventory') inventoryHome.invalidate();
+}
+async function loadConsumption() {
+  const generation = ++state.generation; const projectId = $('project').value; const buildingId = $('building').value;
+  if (!buildingId) return;
+  clearConsumption(); setEmpty('Caricamento in corso', 'Stiamo leggendo i consumi registrati.');
+  const filters = { project_id: `eq.${projectId}`, building_id: `eq.${buildingId}` };
+  const [units, rows] = await Promise.all([
+    allRows('water_units', { ...filters, select: 'id,label,section', order: 'id.asc' }),
+    allRows('water_consumption', { ...filters, select: 'id,unit_id,kind,period_start,period_end,amount,import_row_id,updated_at', order: 'period_start.desc,id.asc' }),
+  ]);
+  if (generation !== state.generation) return;
+  const canReadSource = state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'water' && g.permission === 'import');
+  let sourceRows = [], imports = [];
+  if (canReadSource && rows.some(row => row.import_row_id)) {
+    try {
+      [sourceRows, imports] = await Promise.all([
+        allRows('water_import_rows', { ...filters, select: 'id,import_id,source_row', order: 'id.asc' }),
+        allRows('water_imports', { ...filters, select: 'id,source_name,source_type,confirmed_at', order: 'id.asc' }),
+      ]);
+    } catch { sourceRows = []; imports = []; }
+  }
+  if (generation !== state.generation || !state.token) return;
+  Object.assign(state, { units, rows, sourceRows, imports });
+  $('open-review').hidden = !canReview(state.grants, projectId, state.user.id, 'import');
+  populateFilters(); setFiltersReady(rows.length > 0); renderRows();
+}
+function populateFilters() {
+  const units = state.units.slice().sort((a, b) => `${a.section} ${a.label}`.localeCompare(`${b.section} ${b.label}`, 'it', { numeric: true }));
+  populate($('unit'), [{ id: 'all', name: 'Tutti' }, ...units.map(unit => ({ id: unit.id, name: [unit.section, unit.label].filter(Boolean).join(' · ') }))], 'Tutti');
+  const values = [...new Set(state.rows.map(row => `${row.period_start}/${row.period_end}`))].sort().reverse();
+  populate($('period'), [{ id: 'all', name: 'Tutti' }, ...values.map(value => { const [start, end] = value.split('/'); return { id: value, name: `${formatDate(start)} – ${formatDate(end)}` }; })], 'Tutti');
+}
+function resetFilters() { $('kind').value = 'all'; $('unit').value = 'all'; $('period').value = 'all'; renderRows(); }
+function renderRows() {
+  const rows = state.rows.filter(row => ($('kind').value === 'all' || row.kind === $('kind').value)
+    && ($('unit').value === 'all' || row.unit_id === $('unit').value)
+    && ($('period').value === 'all' || `${row.period_start}/${row.period_end}` === $('period').value));
+  renderChart(rows);
+  if (!rows.length) {
+    if (state.rows.length) setEmpty('Nessun risultato per questi filtri', 'Cambia la selezione o mostra tutti i consumi.', { label: 'Mostra tutti', run: resetFilters });
+    else setEmpty('Nessun consumo registrato', 'I dati confermati per questo edificio compariranno qui.');
+    return;
+  }
+  const unitMap = new Map(state.units.map(unit => [unit.id, unit]));
+  const sourceMap = new Map(state.sourceRows.map(row => [row.id, row]));
+  const imports = new Map(state.imports.map(item => [item.id, item]));
+  const wrap = document.createElement('div'); wrap.className = 'table-wrap';
+  wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'Tabella dei consumi, scorribile orizzontalmente');
+  const table = document.createElement('table');
+  const head = document.createElement('thead'); const heading = document.createElement('tr');
+  for (const label of ['Appartamento', 'Acqua', 'Periodo', 'Consumo (m³)', 'Origine']) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; heading.append(th); }
+  head.append(heading); table.append(head);
+  const body = document.createElement('tbody');
+  for (const row of rows) {
+    const tr = document.createElement('tr'); const unit = unitMap.get(row.unit_id);
+    const unitLabel = unit ? [unit.section, unit.label].filter(Boolean).join(' · ') : 'Unità non disponibile';
+    const period = `${formatDate(row.period_start)} – ${formatDate(row.period_end)}`;
+    for (const text of [unitLabel, row.kind === 'cold' ? 'Fredda' : row.kind === 'hot' ? 'Calda' : 'Non specificata', period, formatAmount(row.amount)]) {
+      const td = document.createElement('td'); td.textContent = text; if (text === period) td.className = 'nowrap'; tr.append(td);
+    }
+    const source = document.createElement('td'); source.className = 'source-cell';
+    const sourceRow = sourceMap.get(row.import_row_id); const sourceImport = sourceRow && imports.get(sourceRow.import_id);
+    const title = document.createElement('span');
+    title.textContent = !row.import_row_id ? 'Non registrata' : sourceImport ? sourceImport.source_name : 'Non disponibile';
+    source.append(title);
+    if (sourceImport && sourceRow) { const detail = document.createElement('small'); detail.textContent = sourceRow.source_row; source.append(detail); }
+    if (row.updated_at) { const updated = document.createElement('small'); updated.textContent = `Aggiornato il ${formatDate(row.updated_at.slice(0, 10))}`; source.append(updated); }
+    tr.append(source);
+    body.append(tr);
+  }
+  table.append(body); wrap.append(table); $('results').replaceChildren(wrap);
+  $('scroll-hint').hidden = false;
+  $('count').textContent = `${rows.length} ${rows.length === 1 ? 'voce' : 'voci'}`;
+}
+function renderChart(rows) {
+  const chart = $('water-chart'); chart.replaceChildren(); chart.hidden = true;
+  if (!rows.length) return;
+  if ($('unit').value === 'all') { const hint = document.createElement('p'); hint.textContent = 'Seleziona un appartamento per vedere l’andamento dei consumi.'; chart.append(hint); chart.hidden = false; return; }
+  const data = rows.slice().sort((a, b) => a.period_start.localeCompare(b.period_start)).slice(-50);
+  const max = Math.max(...data.map(r => Number(r.amount) || 0));
+  const title = document.createElement('h3'); title.textContent = 'Andamento per periodo'; chart.append(title);
+  if (rows.length > 50) { const note = document.createElement('p'); note.textContent = 'Sono mostrati i 50 periodi più recenti.'; chart.append(note); }
+  const list = document.createElement('ol'); list.className = 'chart-list';
+  for (const row of data) {
+    const item = document.createElement('li'); const label = document.createElement('span');
+    label.textContent = `${formatDate(row.period_start)} – ${formatDate(row.period_end)} · ${row.kind === 'cold' ? 'Fredda' : 'Calda'}`;
+    const bar = document.createElement('span'); bar.className = 'chart-bar'; bar.style.width = `${max > 0 ? Math.max(0, Number(row.amount) / max * 100) : 0}%`;
+    const value = document.createElement('strong'); value.textContent = `${formatAmount(row.amount)} m³`;
+    item.append(label, bar, value); list.append(item);
+  }
+  chart.append(list); chart.hidden = false;
+}
+async function run(action) { notify(); try { await action(); } catch (error) {
+  if (state.token) setEmpty('Impossibile caricare i dati', error.message || 'Controlla la connessione e riprova.', { label: 'Riprova', run: () => run(action) });
+  else notify(error.message || 'Operazione non riuscita. Riprova.');
+} }
+$('login-form').addEventListener('submit', event => {
+  event.preventDefault(); notify(); $('login-error').hidden = true;
+  (async () => {
+    if (!validConfig()) throw new Error('La connessione non è configurata. Contatta chi gestisce l’app.');
+    const button = $('login-button'); button.disabled = true; button.textContent = 'Accesso in corso…';
+    $('login-status').hidden = false; $('login-status').textContent = 'Accesso in corso.';
+    try {
+      const session = await request('/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+      if (!session.access_token || !session.user?.id) throw new Error('Accesso non riuscito. Riprova.');
+      state.token = session.access_token; state.user = session.user; $('password').value = ''; showAuth(true);
+      // Pending invites for this (confirmed) email become memberships, as in the Android app.
+      try { await request('/rest/v1/rpc/accept_my_invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* retried at next sign-in */ }
+      await run(loadProjects);
+    } finally { button.disabled = false; button.textContent = 'Accedi'; $('login-status').hidden = true; $('login-status').textContent = ''; }
+  })().catch(error => { $('login-error').textContent = error.message || 'Accesso non riuscito. Riprova.'; $('login-error').hidden = false; });
+});
+$('logout').addEventListener('click', async () => {
+  if (permissions.isBusy() || buildingManager.isBusy()) { notify('Attendi il termine dell’operazione prima di uscire.'); return; }
+  if (review.isBusy()) { notify('Attendi il termine dell’operazione prima di uscire.'); return; }
+  if (review.hasUnsaved() && !globalThis.confirm('Ci sono modifiche non salvate. Vuoi uscire?')) return;
+  const token = state.token; signOut(); notify();
+  if (!token) return;
+  try {
+    const response = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/auth/v1/logout?scope=local', {
+      method: 'POST', redirect: 'error', headers: { apikey: config.supabaseAnonKey, Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error();
+  } catch { notify('Sei uscito da questa pagina. Non è stato possibile terminare la sessione sul server.'); }
+});
+$('project').addEventListener('change', () => run(loadBuildings));
+$('building').addEventListener('change', () => run(loadConsumption));
+$('kind').addEventListener('change', renderRows);
+$('unit').addEventListener('change', renderRows);
+$('period').addEventListener('change', renderRows);
+$('open-review').addEventListener('click', () => { $('dashboard-main').hidden = true; $('review-panel').hidden = false; review.open(); });
+$('open-permissions').addEventListener('click', () => { $('dashboard-main').hidden = true; $('permissions-panel').hidden = false; permissions.open(); });
+$('open-inventory').addEventListener('click', () => { $('dashboard-main').hidden = true; $('inventory-panel').hidden = false; inventory.open(); });
+$('open-buildings').addEventListener('click', () => { $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; buildingManager.open(); });
+globalThis.addEventListener?.('beforeunload', event => { if (review.hasUnsaved() || review.isBusy()) event.preventDefault(); });
+if (!validConfig()) notify('La connessione non è configurata. Contatta chi gestisce l’app.');

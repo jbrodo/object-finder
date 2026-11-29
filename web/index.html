@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Object Finder · Consumi</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Object Finder, pagina iniziale"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="4"/><path d="M16 2v5M16 25v5M2 16h5M25 16h5"/></svg><span>Object Finder</span></a>
+    <span id="product-label" class="product-label">Area web</span>
+    <div class="topbar-end"><span id="account" class="account"></span><button id="logout" class="button text" hidden>Esci</button></div>
+  </header>
+  <main id="main" class="shell">
+    <section id="login-panel" class="signin" aria-labelledby="login-title">
+      <div class="signin-intro"><h1 id="login-title">Ritrova le informazioni<br>che contano.</h1><p>Consulta i consumi d’acqua e l’inventario dei tuoi progetti, insieme agli altri membri.</p></div>
+      <form id="login-form" class="login-form">
+        <h2>Accedi</h2><p>Usa lo stesso account di Object Finder.</p>
+        <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+        <p id="login-error" class="inline-error" role="alert" hidden></p>
+        <button id="login-button" class="button primary" type="submit">Accedi</button>
+        <p id="login-status" class="form-note" role="status" aria-live="polite" hidden></p>
+        <p class="form-note">La sessione termina alla scadenza o chiudendo la pagina.</p>
+      </form>
+    </section>
+    <section id="dashboard" hidden aria-labelledby="dashboard-title">
+      <div id="dashboard-main">
+      <div class="page-heading"><div><h1 id="dashboard-title">Consumi d’acqua</h1><p id="dashboard-subtitle">Consulta i dati registrati per periodo e appartamento.</p></div><div><button id="open-buildings" class="button outlined" type="button" hidden>Edifici</button> <button id="open-inventory" class="button outlined" type="button" hidden>Analisi inventario</button> <button id="open-permissions" class="button outlined" type="button" hidden>Membri e permessi</button></div></div>
+      <div class="filters" aria-label="Filtri">
+        <label>Progetto<select id="project"></select></label>
+        <div id="water-filters" class="water-filters">
+        <label>Edificio<select id="building"></select></label>
+        <label>Tipo di acqua<select id="kind" disabled><option value="all">Tutti</option><option value="cold">Acqua fredda</option><option value="hot">Acqua calda</option></select></label>
+        <label>Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
+        <label>Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
+        </div>
+        <div id="inventory-filters" class="water-filters" hidden></div>
+      </div>
+      <div id="water-view">
+      <div class="section-heading"><div><h2>Consumi registrati</h2><p>Consumo nell’intervallo indicato, in metri cubi. Le date provengono dai dati registrati.</p></div><span id="count" class="count"></span></div>
+      <div id="water-chart" class="water-chart" hidden></div>
+      <p id="scroll-hint" class="scroll-hint" hidden>Per vedere tutte le colonne, scorri la tabella orizzontalmente.</p>
+      </div>
+      <div id="inventory-home" class="inventory-home" hidden></div>
+      <div id="results" aria-live="polite"></div>
+      <div class="review-entry"><button id="open-review" class="button outlined" type="button" hidden>Importa e rivedi</button></div>
+      </div>
+      <section id="review-panel" hidden aria-label="Revisione importazioni"></section>
+      <section id="permissions-panel" hidden aria-label="Membri e permessi"></section>
+      <section id="inventory-panel" hidden aria-label="Analisi inventario"></section>
+      <section id="buildings-panel" hidden aria-label="Gestione edifici"></section>
+    </section>
+    <p id="notice" class="notice" role="status" hidden></p>
+  </main>
+  <footer><span>Object Finder</span><span>Oggetti e luoghi, più facili da ritrovare.</span></footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
