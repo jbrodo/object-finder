@@ -1,4 +1,4 @@
-import { renderMembers, memberError } from './members.js';
+import { renderMembers, memberError, roleLabel } from './members.js';
 
 const node = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
 const labels = { water: 'Consumi acqua', inventory_analytics: 'Analisi inventario' };
@@ -53,7 +53,7 @@ export function createPermissions({ root, request, allRows, context, close }) {
         for (const name of ['Membro', ...Object.values(actions)]) { const th = node('th', name); th.scope = 'col'; tr.append(th); }
         head.append(tr); table.append(head); const body = node('tbody');
         for (const member of members) {
-          const row = node('tr'); row.append(node('td', `${member.email || 'Membro'} · ${member.role}`));
+          const row = node('tr'); row.append(node('td', `${member.email || 'Membro'} · ${roleLabel(member.role)}`));
           for (const [action, actionLabel] of Object.entries(actions)) {
             const td = node('td'), check = node('input'); check.type = 'checkbox';
             check.setAttribute('aria-label', `${actionLabel}: ${member.email || 'membro'} · ${title}`);

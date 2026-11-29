@@ -21,7 +21,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
   try {
     for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'members.js', 'inventory-analytics.js', 'buildings.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
     await writeFile(join(dir, 'config.js'), "export const supabaseUrl='https://test.supabase.co'; export const supabaseAnonKey='public-key';");
-    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'inventory-panel', 'open-inventory', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home'];
+    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'inventory-panel', 'open-inventory', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home', 'inventory-filters', 'product-label'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements.kind.value = 'all'; elements.email.value = 'test@example.com'; elements.password.value = 'password';
     globalThis.document = { getElementById: id => elements[id], createElement: () => new Element() };
@@ -97,7 +97,8 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     assert.equal(elements['inventory-home'].hidden, false);
     assert.equal(elements['open-inventory'].hidden, true);
     assert.ok(findText(elements['inventory-home']).includes('Oggetti nel progetto'));
-    assert.ok(findText(elements['inventory-home']).includes('Casa › Cantina'));
+    assert.ok(findText(elements['inventory-filters']).includes('Casa › Cantina'));
+    assert.equal(elements['product-label'].textContent, 'Inventario');
   } finally {
     delete globalThis.document; delete globalThis.Option; delete globalThis.fetch;
     await rm(dir, { recursive: true, force: true });

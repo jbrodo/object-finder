@@ -16,7 +16,7 @@ const permissions = createPermissions({ root: $('permissions-panel'), request, a
   close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
 const inventory = createInventory({ root: $('inventory-panel'), context: () => ({ projectId: $('project').value }), allRows,
   close: () => { $('inventory-panel').hidden = true; $('dashboard-main').hidden = false; } });
-const inventoryHome = createInventory({ root: $('inventory-home'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
+const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('inventory-filters'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
 const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value }), allRows, request,
   close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });
 let config;
@@ -113,7 +113,7 @@ function signOut() {
   review.invalidate(); permissions.invalidate(); inventory.invalidate(); inventoryHome.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('inventory-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
   state.generation++; Object.assign(state, { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [] });
   clearConsumption(); populate($('project'), [], 'Nessun progetto'); populate($('building'), [], 'Nessun edificio');
-  $('password').value = ''; $('account').textContent = ''; $('results').replaceChildren(); showAuth(false);
+  $('password').value = ''; $('account').textContent = ''; $('product-label').textContent = 'Area web'; $('results').replaceChildren(); showAuth(false);
 }
 async function loadProjects() {
   const generation = ++state.generation;
@@ -153,8 +153,9 @@ async function loadBuildings() {
     populate($('building'), [], 'Non disponibile');
     const manager = state.memberships.some(m => m.project_id === projectId && ['owner', 'admin'].includes(m.role));
     setEmpty('Nessuna funzione disponibile', manager
-      ? 'Attiva i consumi d’acqua o l’analisi inventario da «Membri e permessi» e assegna i permessi, anche a te stesso.'
-      : 'In questo progetto non hai accesso ai consumi d’acqua né all’analisi inventario. Contatta un amministratore del progetto.');
+      ? 'Attiva i consumi d’acqua o l’analisi inventario e assegna i permessi, anche a te stesso.'
+      : 'In questo progetto non hai accesso ai consumi d’acqua né all’analisi inventario. Contatta un amministratore del progetto.',
+    manager ? { label: 'Apri Membri e permessi', run: () => $('open-permissions').click() } : undefined);
     return;
   }
   setEmpty('Caricamento in corso', 'Stiamo cercando gli edifici del progetto.');
@@ -165,14 +166,15 @@ async function loadBuildings() {
   await loadConsumption();
 }
 const HEADINGS = {
-  water: ['Consumi d’acqua', 'Consulta i dati registrati per periodo e appartamento.'],
-  inventory: ['Analisi inventario', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.'],
-  none: ['Il tuo progetto', 'Le funzioni disponibili sul web dipendono da quelle attive nel progetto.'],
+  water: ['Consumi', 'Consumi d’acqua', 'Consulta i dati registrati per periodo e appartamento.'],
+  inventory: ['Inventario', 'Analisi inventario', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.'],
+  none: ['Area web', 'Il tuo progetto', 'Le funzioni disponibili sul web dipendono da quelle attive nel progetto.'],
 };
 function setMode(mode) {
-  $('dashboard-title').textContent = HEADINGS[mode][0]; $('dashboard-subtitle').textContent = HEADINGS[mode][1];
+  const [product, title, subtitle] = HEADINGS[mode];
+  $('product-label').textContent = product; $('dashboard-title').textContent = title; $('dashboard-subtitle').textContent = subtitle;
   $('water-filters').hidden = mode !== 'water'; $('water-view').hidden = mode !== 'water';
-  $('inventory-home').hidden = mode !== 'inventory';
+  $('inventory-home').hidden = mode !== 'inventory'; $('inventory-filters').hidden = mode !== 'inventory';
   if (mode !== 'inventory') inventoryHome.invalidate();
 }
 async function loadConsumption() {
@@ -230,10 +232,11 @@ function renderRows() {
   for (const row of rows) {
     const tr = document.createElement('tr'); const unit = unitMap.get(row.unit_id);
     const unitLabel = unit ? [unit.section, unit.label].filter(Boolean).join(' · ') : 'Unità non disponibile';
-    for (const text of [unitLabel, row.kind === 'cold' ? 'Fredda' : row.kind === 'hot' ? 'Calda' : 'Non specificata', `${formatDate(row.period_start)} – ${formatDate(row.period_end)}`, formatAmount(row.amount)]) {
-      const td = document.createElement('td'); td.textContent = text; tr.append(td);
+    const period = `${formatDate(row.period_start)} – ${formatDate(row.period_end)}`;
+    for (const text of [unitLabel, row.kind === 'cold' ? 'Fredda' : row.kind === 'hot' ? 'Calda' : 'Non specificata', period, formatAmount(row.amount)]) {
+      const td = document.createElement('td'); td.textContent = text; if (text === period) td.className = 'nowrap'; tr.append(td);
     }
-    const source = document.createElement('td');
+    const source = document.createElement('td'); source.className = 'source-cell';
     const sourceRow = sourceMap.get(row.import_row_id); const sourceImport = sourceRow && imports.get(sourceRow.import_id);
     const title = document.createElement('span');
     title.textContent = !row.import_row_id ? 'Non registrata' : sourceImport ? sourceImport.source_name : 'Non disponibile';

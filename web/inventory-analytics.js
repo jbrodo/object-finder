@@ -28,7 +28,7 @@ export function placeOptions(places, buildings = []) {
 
 // `embedded`: shown as the main page of a project that has only the inventory analysis, without
 // its own back button and title (the page heading and project selector are around it).
-export function createInventory({ root, context, allRows, close, embedded = false }) {
+export function createInventory({ root, context, allRows, close, embedded = false, controls = null }) {
   let epoch = 0;
   const add = (parent, tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; parent.append(n); return n; };
   async function open() {
@@ -49,22 +49,28 @@ export function createInventory({ root, context, allRows, close, embedded = fals
       ]);
       if (current !== epoch) return;
       status.textContent = '';
-      const label = add(root, 'label', 'Luogo'); const choice = add(label, 'select');
+      // The place selector sits with the other filters: in the page's filter bar when embedded.
+      const box = controls ?? add(root, 'div'); if (!controls) box.className = 'filters inventory-filters';
+      box.replaceChildren(); const label = add(box, 'label', 'Luogo'); const choice = add(label, 'select');
       choice.add(new Option('Tutto il progetto', ''));
       for (const option of placeOptions(places, buildings)) choice.add(new Option(option.label, option.id));
-      const result = add(root, 'div');
+      const result = add(root, 'div'); result.className = 'inventory-result';
       const render = () => {
         result.replaceChildren(); const whole = !choice.value;
         const summary = summarizeInventory(choice.value || null, places, objects);
-        const list = add(result, 'dl'); list.className = 'inventory-summary';
-        const rows = [[whole ? 'Oggetti nel progetto' : 'Oggetti nel luogo', summary.total], ['In prestito', summary.loaned], ['Archiviati', summary.archived], ['Senza luogo nel progetto', summary.withoutPlaceInProject]];
-        for (const [name, value] of rows) { add(list, 'dt', name); add(list, 'dd', String(value)); }
+        const tiles = add(result, 'dl'); tiles.className = 'stat-tiles';
+        const stats = [[whole ? 'Oggetti nel progetto' : 'Oggetti nel luogo', summary.total], ['In prestito', summary.loaned], ['Archiviati', summary.archived], ['Senza luogo nel progetto', summary.withoutPlaceInProject]];
+        for (const [name, value] of stats) { const tile = add(tiles, 'div'); tile.className = 'stat-tile'; add(tile, 'dt', name); add(tile, 'dd', String(value)); }
         add(result, 'h2', 'Categorie');
-        if (!summary.categories.length) { add(result, 'p', whole ? 'Nessun oggetto nel progetto.' : 'Nessun oggetto in questo luogo e nei luoghi al suo interno.'); return; }
-        const ul = add(result, 'ul'); for (const [name, count] of summary.categories) add(ul, 'li', `${name}: ${count}`);
+        if (!summary.categories.length) {
+          const empty = add(result, 'p', whole ? 'Nessun oggetto nel progetto.' : 'Nessun oggetto in questo luogo e nei luoghi al suo interno.'); empty.className = 'empty'; return;
+        }
+        const wrap = add(result, 'div'); wrap.className = 'table-wrap'; const table = add(wrap, 'table'); table.className = 'category-table';
+        const head = add(add(table, 'thead'), 'tr'); for (const name of ['Categoria', 'Oggetti']) { const th = add(head, 'th', name); th.scope = 'col'; }
+        const body = add(table, 'tbody'); for (const [name, count] of summary.categories) { const tr = add(body, 'tr'); add(tr, 'td', name); add(tr, 'td', String(count)); }
       };
       choice.addEventListener('change', render); render();
     } catch { if (current === epoch) status.textContent = embedded ? 'Impossibile caricare l’inventario. Ricarica la pagina e riprova.' : 'Impossibile caricare l’inventario. Torna indietro e riprova.'; }
   }
-  return { open, invalidate() { epoch++; root.replaceChildren(); } };
+  return { open, invalidate() { epoch++; root.replaceChildren(); controls?.replaceChildren(); } };
 }
