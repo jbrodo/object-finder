@@ -19,9 +19,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 15));
 test('sign in, load authorized consumption, sign out and deny unauthorized project', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'objectfinder-web-test-'));
   try {
-    for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'members.js', 'inventory-analytics.js', 'buildings.js', 'map.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
+    for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'members.js', 'inventory-analytics.js', 'buildings.js', 'map.js', 'objects.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
     await writeFile(join(dir, 'config.js'), "export const supabaseUrl='https://test.supabase.co'; export const supabaseAnonKey='public-key';");
-    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'inventory-panel', 'open-inventory', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home', 'inventory-filters', 'product-label'];
+    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home', 'inventory-filters', 'product-label', 'sections', 'tab-objects', 'tab-water', 'tab-inventory', 'objects-home', 'objects-filters'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements.kind.value = 'all'; elements.email.value = 'test@example.com'; elements.password.value = 'password';
     globalThis.document = { getElementById: id => elements[id], createElement: () => new Element() };
@@ -86,16 +86,21 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     allow = false; elements.password.value = 'password';
     elements['login-form'].events.submit({ preventDefault() {}, submitter: new Element() });
     await settle();
-    assert.ok(findText(elements.results).includes('Nessuna funzione disponibile'));
+    // Without water access the page opens on the objects, always available to members.
     assert.equal(elements['water-filters'].hidden, true);
-    assert.equal(elements['dashboard-title'].textContent, 'Il tuo progetto');
-    // Only the inventory analysis is active: the page opens on it, without water filters.
+    assert.equal(elements['dashboard-title'].textContent, 'Oggetti');
+    assert.equal(elements['objects-home'].hidden, false);
+    assert.equal(elements.sections.hidden, true);
+    assert.ok(findText(elements['objects-home']).includes('Casa › Cantina'));
+    assert.ok(findText(elements['objects-filters']).includes('Attrezzi'));
+    // Only the inventory analysis is active: its tab appears and opens it, without water filters.
     inventoryOnly = true; await elements.logout.events.click(); elements.password.value = 'password';
     elements['login-form'].events.submit({ preventDefault() {}, submitter: new Element() }); await settle();
+    assert.equal(elements['tab-inventory'].hidden, false); assert.equal(elements['tab-water'].hidden, true);
+    elements['tab-inventory'].events.click(); await settle();
     assert.equal(elements['dashboard-title'].textContent, 'Analisi inventario');
     assert.equal(elements['water-view'].hidden, true);
     assert.equal(elements['inventory-home'].hidden, false);
-    assert.equal(elements['open-inventory'].hidden, true);
     assert.ok(findText(elements['inventory-home']).includes('Oggetti nel progetto'));
     assert.ok(findText(elements['inventory-filters']).includes('Casa › Cantina'));
     assert.equal(elements['product-label'].textContent, 'Inventario');

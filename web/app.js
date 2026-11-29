@@ -4,8 +4,10 @@ import { canReview } from './review-domain.js';
 import { createPermissions } from './permissions.js';
 import { createInventory } from './inventory-analytics.js';
 import { createBuildings } from './buildings.js';
+import { createObjects } from './objects.js';
 
 const $ = id => document.getElementById(id);
+const sections = new Map(); // project id → section chosen in this session
 const state = { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [], generation: 0 };
 const review = createReview({ root: $('review-panel'), context: () => ({ projectId: $('project').value, buildingId: $('building').value,
   userId: state.user.id, grants: state.grants }), allRows, request, uploadDocument, downloadDocument, close: () => {
@@ -14,9 +16,9 @@ const review = createReview({ root: $('review-panel'), context: () => ({ project
 const permissions = createPermissions({ root: $('permissions-panel'), request, allRows, context: () => ({ projectId: $('project').value,
   projectName: state.projects.find(p => p.id === $('project').value)?.name ?? '', userId: state.user.id }),
   close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
-const inventory = createInventory({ root: $('inventory-panel'), context: () => ({ projectId: $('project').value }), allRows,
-  close: () => { $('inventory-panel').hidden = true; $('dashboard-main').hidden = false; } });
 const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('inventory-filters'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
+const objectsHome = createObjects({ root: $('objects-home'), controls: $('objects-filters'), context: () => ({ projectId: $('project').value }), allRows,
+  downloadPhoto: async path => new Blob([await (await storageRequest(`/storage/v1/object/authenticated/object-photos/${path.split('/').map(encodeURIComponent).join('/')}`)).arrayBuffer()]) });
 const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value }), allRows, request,
   close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });
 let config;
@@ -110,7 +112,7 @@ async function allRows(table, filters = {}) {
   throw new Error('Questo edificio ha troppi dati da caricare. Seleziona un altro edificio o contatta un amministratore.');
 }
 function signOut() {
-  review.invalidate(); permissions.invalidate(); inventory.invalidate(); inventoryHome.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('inventory-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
+  review.invalidate(); permissions.invalidate(); inventoryHome.invalidate(); objectsHome.invalidate(); buildingManager.invalidate(); $('review-panel').hidden = true; $('permissions-panel').hidden = true; $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; $('open-review').hidden = true;
   state.generation++; Object.assign(state, { token: null, user: null, projects: [], buildings: [], features: [], grants: [], memberships: [], rows: [], units: [], sourceRows: [], imports: [] });
   clearConsumption(); populate($('project'), [], 'Nessun progetto'); populate($('building'), [], 'Nessun edificio');
   $('password').value = ''; $('account').textContent = ''; $('product-label').textContent = 'Area web'; $('results').replaceChildren(); showAuth(false);
@@ -128,7 +130,7 @@ async function loadProjects() {
   if (generation !== state.generation) return;
   Object.assign(state, { projects, features, grants, memberships }); populate($('project'), projects, 'Nessun progetto');
   if (projects.some(p => p.id === selected)) $('project').value = selected;
-  if (!projects.length) { setMode('none'); populate($('building'), [], 'Nessun edificio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
+  if (!projects.length) { setMode('objects'); $('sections').hidden = true; populate($('building'), [], 'Nessun edificio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
   await loadBuildings();
 }
 async function loadBuildings() {
@@ -140,24 +142,20 @@ async function loadBuildings() {
   const water = canViewWater(state.features, state.grants, projectId, state.user.id);
   const inventoryView = state.features.some(f => f.project_id === projectId && f.feature === 'inventory_analytics' && f.enabled)
     && state.grants.some(g => g.project_id === projectId && g.user_id === state.user.id && g.feature === 'inventory_analytics' && g.permission === 'view');
-  // The page opens on the active part of the project: water consumption, else the inventory analysis.
-  const mode = water ? 'water' : inventoryView ? 'inventory' : 'none';
+  // Objects are always there; water and inventory analysis appear when enabled and granted.
+  // The page reopens on the section last used in this project, else on water consumption.
+  const available = { objects: true, water, inventory: inventoryView };
+  $('tab-water').hidden = !water; $('tab-inventory').hidden = !inventoryView; $('sections').hidden = !water && !inventoryView;
+  let remembered = sections.get(projectId) ?? null;
+  try { remembered ??= globalThis.localStorage?.getItem(`objectfinder.section.${projectId}`) ?? null; } catch { /* storage unavailable */ }
+  const mode = available[remembered] ? remembered : water ? 'water' : 'objects';
   setMode(mode);
-  $('open-inventory').hidden = !(water && inventoryView);
   clearConsumption();
   $('open-review').hidden = true;
   state.buildings = [];
   populate($('building'), [], 'Caricamento…');
   if (mode === 'inventory') { $('results').replaceChildren(); $('count').textContent = ''; await inventoryHome.open(); return; }
-  if (mode === 'none') {
-    populate($('building'), [], 'Non disponibile');
-    const manager = state.memberships.some(m => m.project_id === projectId && ['owner', 'admin'].includes(m.role));
-    setEmpty('Nessuna funzione disponibile', manager
-      ? 'Attiva i consumi d’acqua o l’analisi inventario e assegna i permessi, anche a te stesso.'
-      : 'In questo progetto non hai accesso ai consumi d’acqua né all’analisi inventario. Contatta un amministratore del progetto.',
-    manager ? { label: 'Apri Membri e permessi', run: () => $('open-permissions').click() } : undefined);
-    return;
-  }
+  if (mode === 'objects') { $('results').replaceChildren(); $('count').textContent = ''; await objectsHome.open(); return; }
   setEmpty('Caricamento in corso', 'Stiamo cercando gli edifici del progetto.');
   const buildings = await allRows('buildings', { select: 'id,name', project_id: `eq.${projectId}`, order: 'name.asc,id.asc' });
   if (generation !== state.generation) return;
@@ -168,14 +166,17 @@ async function loadBuildings() {
 const HEADINGS = {
   water: ['Consumi', 'Consumi d’acqua', 'Consulta i dati registrati per periodo e appartamento.'],
   inventory: ['Inventario', 'Analisi inventario', 'Oggetti del progetto, o di un luogo e dei luoghi al suo interno.'],
-  none: ['Area web', 'Il tuo progetto', 'Le funzioni disponibili sul web dipendono da quelle attive nel progetto.'],
+  objects: ['Oggetti', 'Oggetti', 'Dove si trovano le cose del progetto, in elenco o sulla mappa.'],
 };
 function setMode(mode) {
   const [product, title, subtitle] = HEADINGS[mode];
   $('product-label').textContent = product; $('dashboard-title').textContent = title; $('dashboard-subtitle').textContent = subtitle;
   $('water-filters').hidden = mode !== 'water'; $('water-view').hidden = mode !== 'water';
   $('inventory-home').hidden = mode !== 'inventory'; $('inventory-filters').hidden = mode !== 'inventory';
+  $('objects-home').hidden = mode !== 'objects'; $('objects-filters').hidden = mode !== 'objects';
+  for (const tab of ['objects', 'water', 'inventory']) $(`tab-${tab}`).setAttribute('aria-current', String(tab === mode));
   if (mode !== 'inventory') inventoryHome.invalidate();
+  if (mode !== 'objects') objectsHome.invalidate();
 }
 async function loadConsumption() {
   const generation = ++state.generation; const projectId = $('project').value; const buildingId = $('building').value;
@@ -312,7 +313,11 @@ $('unit').addEventListener('change', renderRows);
 $('period').addEventListener('change', renderRows);
 $('open-review').addEventListener('click', () => { $('dashboard-main').hidden = true; $('review-panel').hidden = false; review.open(); });
 $('open-permissions').addEventListener('click', () => { $('dashboard-main').hidden = true; $('permissions-panel').hidden = false; permissions.open(); });
-$('open-inventory').addEventListener('click', () => { $('dashboard-main').hidden = true; $('inventory-panel').hidden = false; inventory.open(); });
+for (const tab of ['objects', 'water', 'inventory']) $(`tab-${tab}`).addEventListener('click', () => {
+  sections.set($('project').value, tab);
+  try { globalThis.localStorage?.setItem(`objectfinder.section.${$('project').value}`, tab); } catch { /* storage unavailable */ }
+  run(loadBuildings);
+});
 $('open-buildings').addEventListener('click', () => { $('dashboard-main').hidden = true; $('buildings-panel').hidden = false; buildingManager.open(); });
 globalThis.addEventListener?.('beforeunload', event => { if (review.hasUnsaved() || review.isBusy()) event.preventDefault(); });
 if (!validConfig()) notify('La connessione non è configurata. Contatta chi gestisce l’app.');

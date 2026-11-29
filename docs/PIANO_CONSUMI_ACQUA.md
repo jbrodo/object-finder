@@ -200,6 +200,15 @@ Per provarla in locale, copiare `web/config.example.js` in `web/config.js`, inse
 `http://localhost:8000`. `config.js` è ignorato da Git e non deve contenere service role o secret key.
 La configurazione deve puntare a un database su cui siano già state applicate le migrazioni richieste.
 
+Il web ha tre sezioni per progetto, come schede: **Oggetti** (sempre, per ogni membro), **Consumi
+d'acqua** e **Analisi inventario** (se attive e concesse); riapre l'ultima scelta per progetto. Gli
+oggetti si consultano in sola lettura: elenco con ricerca (nome, note, luogo, prestito) e filtri per
+luogo (con i luoghi interni) e categoria, mappa dei punti GPS, e scheda con «Dove si trova» per primo
+(percorso del luogo, descrizione, GPS con precisione e mappa), prestito, foto dal bucket privato
+`object-photos`, note e storico posizioni. Le mappe usano Leaflet 1.9.4 copiato in `web/vendor/leaflet`
+e le tessere di OpenStreetMap; la posizione degli edifici si sceglie sulla mappa o cercando l'indirizzo
+su Nominatim (solo il testo cercato, al massimo una richiesta al secondo).
+
 In locale si avvia con `cd web && npm run serve` (porta 8000, `PORT=…` per cambiarla): il server
 risponde con `Cache-Control: no-store`, così il browser carica sempre i moduli JavaScript aggiornati,
 ascolta solo su 127.0.0.1 e serve solo i file di `web/`. `config.js` va creato da `config.example.js`.
