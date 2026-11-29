@@ -62,7 +62,11 @@ export function filterObjects(objects, places, { text = '', place = '', category
       .some(value => String(value ?? '').toLocaleLowerCase('it').includes(needle))));
 }
 
-export function createObjects({ root, controls, context, allRows, downloadPhoto }) {
+// Directions to the object's GPS point: the universal Google Maps link opens the navigation app
+// on phones and the route planner on computers. Nothing is sent until the person taps it.
+export const directionsUrl = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${Number(lat).toFixed(6)},${Number(lon).toFixed(6)}`;
+
+export function createObjects({ root, controls, context, allRows, downloadPhoto, onPage = () => {} }) {
   let epoch = 0, objects = [], places = [], urls = [], map = null, view = 'list';
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (className) n.className = className; return n; };
   const filters = { text: '', place: '', category: '', archived: false };
@@ -84,17 +88,21 @@ export function createObjects({ root, controls, context, allRows, downloadPhoto 
 
   function renderControls() {
     const search = el('label', 'Cerca'); const text = el('input'); text.type = 'search'; text.placeholder = 'Nome, note, luogo, prestito'; text.value = filters.text; search.append(text);
-    const placeLabelNode = el('label', 'Luogo'); const place = el('select'); placeLabelNode.append(place);
+    const placeLabelNode = el('label', 'Luogo', 'secondary-filter'); const place = el('select'); placeLabelNode.append(place);
     place.add(new Option('Tutti i luoghi', ''));
     for (const p of places.map(p => ({ id: p.id, label: placeLabel(p.id, places) })).sort((a, b) => a.label.localeCompare(b.label, 'it'))) place.add(new Option(p.label, p.id));
     place.value = filters.place;
-    const categoryLabel = el('label', 'Categoria'); const category = el('select'); categoryLabel.append(category);
+    const categoryLabel = el('label', 'Categoria', 'secondary-filter'); const category = el('select'); categoryLabel.append(category);
     category.add(new Option('Tutte', ''));
     for (const name of [...new Set(objects.map(o => o.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'))) category.add(new Option(name, name));
     category.value = filters.category;
-    const update = () => { Object.assign(filters, { text: text.value, place: place.value, category: category.value }); if (view === 'list') renderList(); else renderMap(); };
+    // On phones Luogo and Categoria fold behind "Altri filtri", which counts the active ones.
+    const more = el('button', null, 'button text more-filters'); more.type = 'button'; more.setAttribute('aria-expanded', String(controls.classList?.contains('expanded') ?? false));
+    const syncMore = () => { const active = [filters.place, filters.category].filter(Boolean).length; more.textContent = active ? `Altri filtri (${active} ${active === 1 ? 'attivo' : 'attivi'})` : 'Altri filtri'; };
+    more.addEventListener('click', () => { const open = more.getAttribute('aria-expanded') !== 'true'; more.setAttribute('aria-expanded', String(open)); controls.classList?.toggle('expanded', open); });
+    const update = () => { Object.assign(filters, { text: text.value, place: place.value, category: category.value }); syncMore(); if (view === 'list') renderList(); else renderMap(); };
     text.addEventListener('input', update); place.addEventListener('change', update); category.addEventListener('change', update);
-    controls.replaceChildren(search, placeLabelNode, categoryLabel);
+    syncMore(); controls.replaceChildren(search, more, placeLabelNode, categoryLabel);
   }
 
   function header(shown) {
@@ -163,32 +171,43 @@ export function createObjects({ root, controls, context, allRows, downloadPhoto 
     } catch { box.replaceChildren(el('p', 'Mappa non disponibile in questo momento: usa l’elenco.', 'objects-map-empty')); }
   }
 
+  function closeObject() { controls.hidden = false; onPage(false); if (view === 'map') renderMap(); else renderList(); }
+
+  // The object page is a view of its own: the list's heading and filters step aside, the name
+  // and "where" come first, the way to get there is the main action.
   async function showObject(object) {
     const current = ++epoch; dropMap(); clearUrls();
-    controls.hidden = true;
+    controls.hidden = true; onPage(true);
     const back = el('button', 'Oggetti', 'button text review-back'); back.type = 'button';
-    back.addEventListener('click', () => { controls.hidden = false; if (view === 'map') renderMap(); else renderList(); });
+    back.addEventListener('click', closeObject);
     const page = el('article', null, 'object-page');
     page.append(el('h2', object.name || 'Oggetto senza nome'));
-    const meta = [object.category, STATUS[object.status]].filter(Boolean).join(' · '); if (meta) page.append(el('p', meta, 'object-meta'));
-    // Answer panel (DESIGN.md): label, then the answer, then the facts.
+    const main = el('div', null, 'object-main'); const side = el('div', null, 'object-side');
+    // Answer panel (DESIGN.md): label, then the answer, then the facts and the action.
     const where = el('section', null, 'answer-panel where'); where.setAttribute('aria-labelledby', `where-${object.id}`);
     const whereTitle = el('h3', 'Dove si trova', 'answer-label'); whereTitle.id = `where-${object.id}`;
     where.append(whereTitle, el('p', whereLine(object, places), 'answer'));
-    if (hasGps(object)) where.append(el('p', `${gpsLine(object)} · ${formatCoords(object.latitude, object.longitude)}`, 'answer-fact'));
+    if (hasGps(object)) {
+      where.append(el('p', `${gpsLine(object)} · ${formatCoords(object.latitude, object.longitude)}`, 'answer-fact'));
+      const go = el('a', 'Indicazioni', 'button primary directions'); go.href = directionsUrl(object.latitude, object.longitude); go.target = '_blank'; go.rel = 'noopener';
+      go.setAttribute('aria-label', `Indicazioni per raggiungere ${object.name || 'l’oggetto'} (si apre in una nuova scheda)`);
+      where.append(go);
+    } else where.append(el('p', 'Nessuna posizione GPS: cercalo nel luogo indicato.', 'answer-fact'));
     const mapBox = hasGps(object) ? el('div', null, 'object-map') : null; if (mapBox) where.append(mapBox);
-    page.append(where);
+    main.append(where);
     const loan = loanLine(object);
     if (loan) {
       const panel = el('section', null, loan.overdue ? 'answer-panel loan overdue' : 'answer-panel loan');
       panel.append(el('h3', loan.overdue ? 'Prestito scaduto' : 'In prestito', 'answer-label'), el('p', loan.text.replace(/^In prestito a /, ''), 'answer'));
       if (object.loaned_at) panel.append(el('p', `Prestato il ${formatDay(object.loaned_at)}`, 'answer-fact'));
-      page.append(panel);
+      main.append(panel);
     }
-    const photos = el('section', null, 'object-photos'); photos.append(el('h3', 'Foto'), el('p', 'Caricamento delle foto…', 'review-info')); page.append(photos);
-    if (object.notes?.trim()) { const notes = el('section', null, 'object-notes'); notes.append(el('h3', 'Note'), el('p', object.notes)); page.append(notes); }
-    const history = el('details', null, 'object-history'); const historySummary = el('summary', 'Storico posizioni'); history.append(historySummary); page.append(history);
-    page.append(el('p', 'Per spostare, prestare o modificare l’oggetto usa l’app Object Finder sul telefono.', 'review-info'));
+    const meta = [object.category, STATUS[object.status]].filter(Boolean).join(' · '); if (meta) side.append(el('p', meta, 'object-meta'));
+    const photos = el('section', null, 'object-photos'); photos.append(el('h3', 'Foto'), el('p', 'Caricamento delle foto…', 'review-info')); side.append(photos);
+    if (object.notes?.trim()) { const notes = el('section', null, 'object-notes'); notes.append(el('h3', 'Note'), el('p', object.notes)); side.append(notes); }
+    const history = el('details', null, 'object-history'); const historySummary = el('summary', 'Storico posizioni'); history.append(historySummary); side.append(history);
+    side.append(el('p', 'Per spostare, prestare o modificare l’oggetto usa l’app Object Finder sul telefono.', 'review-info'));
+    page.append(main, side);
     root.replaceChildren(back, page);
     globalThis.scrollTo?.({ top: 0 });
 
@@ -229,5 +248,5 @@ export function createObjects({ root, controls, context, allRows, downloadPhoto 
     }
   }
 
-  return { open, invalidate() { epoch++; dropMap(); clearUrls(); root.replaceChildren(); controls.replaceChildren(); controls.hidden = false; } };
+  return { open, invalidate() { epoch++; dropMap(); clearUrls(); root.replaceChildren(); controls.replaceChildren(); controls.hidden = false; onPage(false); } };
 }

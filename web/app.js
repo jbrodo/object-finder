@@ -18,6 +18,7 @@ const permissions = createPermissions({ root: $('permissions-panel'), request, a
   close: () => { $('permissions-panel').hidden = true; $('dashboard-main').hidden = false; run(loadProjects); } });
 const inventoryHome = createInventory({ root: $('inventory-home'), controls: $('inventory-filters'), context: () => ({ projectId: $('project').value }), allRows, close() {}, embedded: true });
 const objectsHome = createObjects({ root: $('objects-home'), controls: $('objects-filters'), context: () => ({ projectId: $('project').value }), allRows,
+  onPage: open => $('dashboard-main').classList?.toggle('object-open', open),
   downloadPhoto: async path => new Blob([await (await storageRequest(`/storage/v1/object/authenticated/object-photos/${path.split('/').map(encodeURIComponent).join('/')}`)).arrayBuffer()]) });
 const buildingManager = createBuildings({ root: $('buildings-panel'), context: () => ({ projectId: $('project').value }), allRows, request,
   close: () => { $('buildings-panel').hidden = true; $('dashboard-main').hidden = false; run(loadBuildings); } });

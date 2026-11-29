@@ -313,20 +313,26 @@ td.nowrap { white-space: nowrap; }
 .object-loan { font-size: .875rem; color: #6b4500; font-weight: 600; }
 .object-loan.overdue { color: #ba1a1a; }
 .objects-map, .object-map { height: 480px; border-radius: 12px; overflow: hidden; background: #dfe7ec; }
-.object-map { height: 240px; margin-top: 12px; }
+.object-map { height: 300px; margin-top: 16px; }
 .objects-map-empty { padding: 24px; margin: 0; color: #526571; }
 .object-popup { display: grid; gap: 2px; font: 14px/1.4 Roboto, system-ui, sans-serif; }
 .object-popup .button { padding-left: 0; min-height: 36px; justify-self: start; }
-.object-page { max-width: 760px; }
-.object-page h2 { font-size: 1.75rem; margin: 8px 0 4px; }
-.object-meta { margin: 0 0 16px; color: #526571; }
+/* Object page: a view of its own, the list's heading and filters step aside. */
+#dashboard-main.object-open > .page-heading, #dashboard-main.object-open > .section-tabs, #dashboard-main.object-open > .filters { display: none; }
+#dashboard-main.object-open .objects-home { margin-top: 0; }
+.object-page { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "name name" "main side"; gap: 0 32px; align-items: start; }
+.object-page > h2 { grid-area: name; font-size: 1.75rem; margin: 8px 0 0; }
+.object-main { grid-area: main; } .object-side { grid-area: side; padding-top: 16px; }
+.object-meta { margin: 0; color: #526571; }
+.directions { display: inline-flex; align-items: center; margin-top: 14px; text-decoration: none; }
+@media (max-width: 900px) { .object-page { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "main" "side"; } .object-side { padding-top: 0; } }
 .answer-panel { margin: 16px 0; padding: 16px; border-radius: 16px; background: #cde5ff; color: #001d32; }
 .answer-panel.loan { background: #ffddb3; color: #2b1700; }
 .answer-panel.loan.overdue { background: #ffdad6; color: #410002; }
 .answer-label { margin: 0; font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .answer { margin: 4px 0 0; font-size: 1.375rem; line-height: 1.3; }
 .answer-fact { margin: 6px 0 0; font-size: .875rem; font-variant-numeric: tabular-nums; }
-.object-photos h3, .object-notes h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+.object-photos h3, .object-notes h3 { font-size: 1.05rem; margin: 20px 0 8px; }
 .photo-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .photo-frame { flex: none; display: grid; place-items: center; width: 132px; height: 132px; border-radius: 12px; overflow: hidden; background: #e3ebf0; color: #526571; font-size: .8125rem; text-align: center; }
 .photo-frame img { width: 100%; height: 100%; object-fit: cover; }

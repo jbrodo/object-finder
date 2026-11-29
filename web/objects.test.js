@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { ago, filterObjects, gpsLine, loanLine, whereLine } from './objects.js';
+import { ago, directionsUrl, filterObjects, gpsLine, loanLine, whereLine } from './objects.js';
 
 const places = [{ id: 'h', parent_id: null, name: 'Casa' }, { id: 'c', parent_id: 'h', name: 'Cantina' }, { id: 'b', parent_id: null, name: 'Box' }];
 const now = Date.parse('2026-11-29T12:00:00Z');
@@ -32,4 +32,8 @@ test('filters search text, include nested places and hide archived objects by de
   assert.deepEqual(filterObjects(objects, places, { text: 'marco' }).map(o => o.id), [2]);
   assert.deepEqual(filterObjects(objects, places, { text: 'cantina' }).map(o => o.id), [1]);
   assert.deepEqual(filterObjects(objects, places, { category: 'Sport' }).map(o => o.id), [2]);
+});
+
+test('directions lead to the GPS point and carry nothing else', () => {
+  assert.equal(directionsUrl(45.4642035, 9.189982), 'https://www.google.com/maps/dir/?api=1&destination=45.464204,9.189982');
 });
