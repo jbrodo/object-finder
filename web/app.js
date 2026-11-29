@@ -416,7 +416,9 @@ function renderRows() {
   const table = document.createElement('table'); table.className = 'consumption-table';
   const head = document.createElement('thead'); const heading = document.createElement('tr');
   // Apartment, period and amount sort the table; the active column says its direction.
-  for (const [label, key] of [['Appartamento', 'unit'], ['Acqua'], ['Periodo', 'period'], ['Consumo (m³)', 'amount'], ['Origine']]) {
+  // Origin is for whoever imports: residents would only read "Documento non visibile".
+  const showSource = !state.resident;
+  for (const [label, key] of [['Appartamento', 'unit'], ['Acqua'], ['Periodo', 'period'], ['Consumo (m³)', 'amount'], ...(showSource ? [['Origine']] : [])]) {
     const th = document.createElement('th'); th.scope = 'col';
     if (!key) th.textContent = label;
     else {
@@ -444,7 +446,7 @@ function renderRows() {
     // The update date matters only when it differs from the day the import was confirmed.
     const updatedDay = row.updated_at?.slice(0, 10);
     if (updatedDay && updatedDay !== sourceImport?.confirmed_at?.slice(0, 10)) { const updated = document.createElement('small'); updated.textContent = `Aggiornato il ${formatDate(updatedDay)}`; source.append(updated); }
-    tr.append(source);
+    if (showSource) tr.append(source);
     body.append(tr);
   }
   table.append(body); wrap.append(table); $('results').replaceChildren(wrap);

@@ -685,3 +685,4 @@ h1, h2, h3 { text-wrap: balance; }
 /* Compact review: the date in words wraps under its field, and the empty hint stays out of the way. */
 .review-rows.compact .date-echo { white-space: normal; }
 .review-rows.compact .date-echo.empty { display: none; }
+.consumption-table td.c-amount, .consumption-table th:nth-child(4) { text-align: right; }
