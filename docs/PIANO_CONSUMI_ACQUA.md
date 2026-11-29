@@ -234,6 +234,16 @@ bozza, chiedendo conferma se alcune hanno già date diverse. Le righe aggiornate
 controllo, le altre lo mantengono. Le date non vengono dedotte dalla sigla, perché l'inizio della
 stagione dipende dal documento.
 
+**Appartamenti per etichetta.** *Collega gli appartamenti* raggruppa le righe per etichetta letta
+dal documento e propone, per ciascuna, l'unico appartamento esistente con la stessa etichetta
+(ignorando maiuscole e spazi) oppure, con `water/edit`, un nuovo appartamento. Non c'è proposta per
+etichette ambigue (più appartamenti con la stessa etichetta in scale diverse), per righe collegate
+ad appartamenti diversi e per «Z», segnalato come possibile totale. Un solo pulsante crea gli
+appartamenti nuovi in un'unica richiesta (etichette che differiscono solo per maiuscole o spazi ne
+creano uno solo) e collega ogni etichetta con un aggiornamento; sostituire collegamenti esistenti
+richiede conferma. Se un passaggio fallisce, appartamenti e righe vengono ricaricati dal server.
+Verificato anche su PostgREST: senza `water/edit` la creazione è rifiutata (403), un duplicato dà 409.
+
 Il flusso Excel → bozza → periodi per sigla → conferma è stato provato con PostgREST 12 reale su
 Postgres con tutte le migrazioni (JWT di prova, `auth.uid()` come in Supabase): bozza creata, nuovo
 tentativo senza duplicati, modifica rifiutata (403) a un altro membro, aggiornamento per sigla anche

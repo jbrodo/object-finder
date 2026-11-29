@@ -178,3 +178,50 @@ test('a period is assigned once to every row with the same source label, keeping
     assert.ok(byText(root, '2 righe · date assegnate'));
   } finally { delete globalThis.document; delete globalThis.Option; delete globalThis.confirm; }
 });
+
+test('unit labels are linked in bulk, creating missing units once and leaving totals to the reviewer', async () => {
+  globalThis.document = { createElement: tag => new Node(tag) };
+  globalThis.Option = class extends Node { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } };
+  globalThis.confirm = () => true;
+  try {
+    const base = { kind: 'cold', amount: 1, period_start: '2023-10-01', period_end: '2024-09-30', source_warnings: [], unit_id: null };
+    const rows = [
+      { ...base, id: 'a', source_row: 'AFS!B2', source_unit_label: 'a1' },
+      { ...base, id: 'b', source_row: 'AFS!B3', source_unit_label: 'a1' },
+      { ...base, id: 'c', source_row: 'AFS!B4', source_unit_label: 'C3' },
+      { ...base, id: 'z', source_row: 'AFS!B5', source_unit_label: 'Z', source_warnings: ['possible_aggregate_or_placeholder'] },
+      { ...base, id: 'd', source_row: 'AFS!B6', source_unit_label: 'D4', unit_id: 'u1' },
+    ];
+    const root = new Node('section'); const requests = [];
+    const grants = ['view', 'import', 'edit'].map(permission => ({ project_id: 'p', user_id: 'user', feature: 'water', permission }));
+    const review = createReview({ root, close() {}, context: () => ({ projectId: 'p', buildingId: 'b', userId: 'user', grants }),
+      allRows: async table => ({ water_imports: [{ id: 'd', source_name: 'consumi.xlsx', created_by: 'user', confirmed_at: null }],
+        water_units: [{ id: 'u1', label: 'A1', section: '' }], water_import_rows: rows, water_import_documents: [] })[table],
+      request: async (path, options) => {
+        requests.push({ path, options }); const body = JSON.parse(options.body);
+        if (path === '/rest/v1/water_units') return body.map((unit, i) => ({ id: `new${i}`, ...unit }));
+        const label = new URL(path, 'http://x').searchParams.get('source_unit_label').slice(3);
+        return rows.filter(row => row.source_unit_label === label).map(row => ({ id: row.id, unit_id: body.unit_id }));
+      } });
+    await review.open(); await byText(root, 'consumi.xlsx').events.click();
+    const rowForm = source => walk(root).find(node => node.className === 'review-row' && walk(node).some(child => child.textContent === source));
+    const keep = walk(rowForm('AFS!B6')).find(node => node.type === 'checkbox'); keep.checked = true; keep.events.change();
+    assert.equal(keep.checked, true);
+    const panel = walk(root).find(node => node.className === 'unit-assign');
+    assert.ok(byText(panel, '2 righe · stessa etichetta'));
+    assert.ok(byText(panel, '1 riga · non esiste ancora: verrà creato'));
+    assert.ok(byText(panel, '1 riga · forse un totale o un segnaposto: verifica'));
+    const apply = byText(panel, 'Collega 3 righe');
+    assert.equal(apply.disabled, false);
+    await apply.events.click();
+    assert.deepEqual(requests.map(r => r.options.method), ['POST', 'PATCH', 'PATCH']);
+    assert.deepEqual(JSON.parse(requests[0].options.body), [{ project_id: 'p', building_id: 'b', label: 'C3', section: '' }]);
+    assert.deepEqual(requests.slice(1).map(r => [new URL(r.path, 'http://x').searchParams.get('source_unit_label'), JSON.parse(r.options.body).unit_id]), [['eq.a1', 'u1'], ['eq.C3', 'new0']]);
+    assert.deepEqual(rows.map(row => row.unit_id), ['u1', 'u1', 'new0', null, 'u1']);
+    assert.match(walk(root).find(node => node.attributes['data-review-status'] !== undefined).textContent, /^3 righe collegate/);
+    assert.equal(walk(rowForm('AFS!B6')).find(node => node.type === 'checkbox').checked, true, 'untouched row keeps its check');
+    const unitSelect = walk(rowForm('AFS!B4')).find(node => node.tagName === 'select');
+    assert.equal(unitSelect.value, 'new0');
+    assert.ok(byText(walk(root).find(node => node.className === 'unit-assign'), 'Nessuna modifica da applicare'));
+  } finally { delete globalThis.document; delete globalThis.Option; delete globalThis.confirm; }
+});

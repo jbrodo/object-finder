@@ -1,4 +1,4 @@
-import { canReview, periodGroups, reviewRow, validPeriod } from './review-domain.js';
+import { canReview, NEW_UNIT, periodGroups, reviewRow, unitChanges, unitGroups, validPeriod } from './review-domain.js';
 import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, sheetOf, XlsxError } from './xlsx.js';
 import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, warningSummary, XLSX_MIME } from './xlsx-import.js';
 
@@ -94,7 +94,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
     else if (!mayConfirm) root.append(el('p', 'Puoi rivedere la bozza, ma per confermare serve anche il permesso di modifica dei consumi.', 'review-info'));
     if (!units.length) root.append(el('p', 'Non ci sono appartamenti in questo edificio. Aggiungine uno per completare la revisione.', 'review-info'));
     if (mayConfirm) renderCreateUnit();
-    if (editable && rows.length) root.append(renderPeriods());
+    if (editable && rows.length) root.append(renderUnits(mayConfirm), renderPeriods());
     const layout = el('div', null, 'review-layout');
     layout.append(renderDocuments(editable));
     const list = el('div', null, 'review-rows');
@@ -254,6 +254,83 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   function redrawDraft(message) {
     clearUrls(); clearRoot(draft.source_name, 'Confronta i dati estratti con il documento originale prima di confermare.');
     renderDraft(); status(message);
+  }
+  function renderUnits(canCreate) {
+    const groups = unitGroups(rows, units, { canCreate });
+    const unitName = unit => [unit.section, unit.label].filter(Boolean).join(' · ');
+    const details = el('details', null, 'unit-assign'); details.open = groups.some(group => group.missing > 0);
+    details.append(el('summary', 'Collega gli appartamenti'));
+    details.append(el('p', canCreate
+      ? 'Per ogni appartamento letto dal documento è proposto quello con la stessa etichetta oppure un nuovo appartamento. Controlla le proposte e collega tutte le righe in una volta.'
+      : 'Per ogni appartamento letto dal documento è proposto quello con la stessa etichetta. Per creare appartamenti nuovi serve il permesso di modifica dei consumi.', 'review-info'));
+    const REASONS = { linked: 'già collegato', match: 'stessa etichetta', new: 'non esiste ancora: verrà creato', mixed: 'righe collegate ad appartamenti diversi',
+      placeholder: 'forse un totale o un segnaposto: verifica', ambiguous: 'più appartamenti con questa etichetta: scegli', none: 'nessuna corrispondenza: scegli' };
+    const selection = new Map(); const list = el('div', null, 'unit-groups');
+    const apply = el('button', '', 'button primary'); apply.type = 'button';
+    const error = el('p', '', 'inline-error'); error.setAttribute('role', 'alert');
+    for (const group of groups) {
+      const count = group.rows.length;
+      const options = [{ value: '', label: 'Non collegare ora' }, ...units.map(unit => ({ value: unit.id, label: unitName(unit) }))];
+      if (group.creatable) options.push({ value: NEW_UNIT, label: `Nuovo appartamento «${group.label.trim().replace(/\s+/g, ' ')}»` });
+      const choice = select(options, group.proposal); choice.required = false;
+      selection.set(group.label, choice.value);
+      choice.addEventListener('change', () => { selection.set(group.label, choice.value); sync(); });
+      const item = el('div', null, 'unit-group');
+      const heading = el('div', null, 'unit-group-label');
+      heading.append(el('strong', group.label ? `«${group.label}»` : 'Senza etichetta'), el('span', `${count} ${count === 1 ? 'riga' : 'righe'} · ${REASONS[group.reason]}`, 'draft-meta'));
+      item.append(heading, createField('Appartamento', choice)); list.append(item);
+    }
+    details.append(list, error, apply);
+    function sync() {
+      const changes = unitChanges(groups, selection); const total = changes.reduce((sum, change) => sum + change.rows.length, 0);
+      apply.textContent = total ? `Collega ${total} ${total === 1 ? 'riga' : 'righe'}` : 'Nessuna modifica da applicare';
+      apply.disabled = busy || !total;
+    }
+    apply.addEventListener('click', async () => {
+      if (busy) return;
+      error.textContent = '';
+      if (hasUnsaved()) { error.textContent = 'Salva le righe modificate prima di collegare gli appartamenti.'; return; }
+      const changes = unitChanges(groups, selection); if (!changes.length) return;
+      const replaced = changes.reduce((sum, change) => sum + change.replaced, 0);
+      if (replaced && !globalThis.confirm(`${replaced} ${replaced === 1 ? 'riga è già collegata' : 'righe sono già collegate'} a un altro appartamento. Sostituire?`)) return;
+      const current = epoch; busy = true; apply.disabled = true; root._syncConfirm(); status('Collegamento degli appartamenti…');
+      let touched = 0;
+      try {
+        // Labels that differ only in case or spaces share one new unit.
+        const created = new Map(); const fresh = [];
+        for (const change of changes.filter(change => change.choice === NEW_UNIT)) {
+          const label = change.label.trim().replace(/\s+/g, ' '); const key = label.toUpperCase();
+          if (!created.has(key)) { created.set(key, null); fresh.push(label); }
+        }
+        if (fresh.length) {
+          const inserted = await request('/rest/v1/water_units', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify(fresh.map(label => ({ project_id: contextSnapshot.projectId, building_id: contextSnapshot.buildingId, label, section: '' }))) });
+          if (!Array.isArray(inserted) || inserted.length !== fresh.length) throw new Error();
+          for (const unit of inserted) { units.push(unit); created.set(unit.label.toUpperCase(), unit.id); }
+        }
+        for (const change of changes) {
+          const unitId = change.choice === NEW_UNIT ? created.get(change.label.trim().replace(/\s+/g, ' ').toUpperCase()) : change.choice;
+          if (!unitId) throw new Error();
+          const query = new URLSearchParams({ import_id: uuidFilter(draft.id), source_unit_label: `eq.${change.label}`, select: 'id,unit_id' });
+          const updated = await request(`/rest/v1/water_import_rows?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ unit_id: unitId }) });
+          if (!Array.isArray(updated) || updated.length !== change.rows.length) throw new Error();
+          for (const saved of updated) { const row = rows.find(item => item.id === saved.id); if (row) { row.unit_id = saved.unit_id; checked.delete(row.id); } }
+          touched += updated.length;
+        }
+        busy = false;
+        if (current !== epoch) return;
+        redrawDraft(`${touched} ${touched === 1 ? 'riga collegata' : 'righe collegate'}. Controlla di nuovo le righe interessate.`);
+      } catch {
+        busy = false;
+        if (current !== epoch) return;
+        // Part of the work may be saved: reload units and rows from the server.
+        try { units = await allRows('water_units', { project_id: uuidFilter(contextSnapshot.projectId), building_id: uuidFilter(contextSnapshot.buildingId), select: 'id,label,section', order: 'id.asc' }); } catch { /* keep local list */ }
+        if (await loadDraft(draft)) status('Impossibile completare il collegamento: la bozza è stata ricaricata. Controlla gli appartamenti e riprova.', true);
+      }
+    });
+    sync();
+    return details;
   }
   function renderPeriods() {
     const groups = periodGroups(rows);
