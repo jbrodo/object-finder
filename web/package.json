@@ -1,1 +1,1 @@
-{"private":true,"type":"module","scripts":{"test":"node --test","build":"node build.js"}}
+{"private":true,"type":"module","scripts":{"test":"node --test","build":"node build.js","serve":"node serve.js"}}

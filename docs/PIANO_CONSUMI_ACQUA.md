@@ -200,6 +200,10 @@ Per provarla in locale, copiare `web/config.example.js` in `web/config.js`, inse
 `http://localhost:8000`. `config.js` è ignorato da Git e non deve contenere service role o secret key.
 La configurazione deve puntare a un database su cui siano già state applicate le migrazioni richieste.
 
+In locale si avvia con `cd web && npm run serve` (porta 8000, `PORT=…` per cambiarla): il server
+risponde con `Cache-Control: no-store`, così il browser carica sempre i moduli JavaScript aggiornati,
+ascolta solo su 127.0.0.1 e serve solo i file di `web/`. `config.js` va creato da `config.example.js`.
+
 Per una futura distribuzione Vercel collegata al repository: impostare Root Directory `web`, Build
 Command `npm run build` e Output Directory `dist`, con le variabili pubbliche `PUBLIC_SUPABASE_URL`
 e `PUBLIC_SUPABASE_ANON_KEY`. La build incorpora questi valori nel sito visibile ai visitatori:
