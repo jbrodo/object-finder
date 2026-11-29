@@ -588,9 +588,6 @@ h1, h2, h3 { text-wrap: balance; }
 .model-actions .button.danger { margin-left: auto; }
 /* A project with objects only has no tabs: the settings menu joins the heading instead of floating alone. */
 .section-bar:has(> #sections[hidden]) { border-bottom: 0; }
-@media (min-width: 751px) {
-  .section-bar:has(> #sections[hidden]) { margin-top: -84px; margin-bottom: 36px; min-height: 44px; }
-}
 
 .model-advanced { margin-top: 12px; }
 .model-advanced > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: #1f5f8b; }
@@ -633,3 +630,16 @@ h1, h2, h3 { text-wrap: balance; }
 .draft-list li:has(.draft-link:focus-visible) { outline: 3px solid #8a5a00; outline-offset: 2px; border-radius: 4px; }
 /* Water type never breaks across lines in the phone cards. */
 .consumption-table td.c-kind { white-space: nowrap; }
+
+/* The project is chosen next to its name; the filter row only holds what filters the page. */
+.page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.project-switch { display: grid; gap: 4px; font-size: .8125rem; font-weight: 600; color: #405665; }
+.project-switch select { min-height: 44px; min-width: 16rem; max-width: 100%; padding: 8px 12px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; color: #172b3a; font: inherit; font-size: 1rem; font-weight: 500; }
+.filters { background: none; padding: 0; margin-bottom: 8px; }
+.filters:not(:has(> :not([hidden]))) { display: none; }
+#building-field[hidden] { display: none; }
+.table-tools-title { flex-basis: 100%; margin: 0; font-size: .8125rem; font-weight: 600; color: #526571; }
+.table-tools select { min-height: 44px; }
+.season-note { margin: 12px 0 0; font-size: .8125rem; color: #526571; }
+@media (max-width: 750px) { .project-switch, .project-switch select { width: 100%; min-width: 0; } }
+#project-switch[hidden] { display: none; }

@@ -28,7 +28,7 @@
     </section>
     <section id="dashboard" hidden aria-labelledby="dashboard-title">
       <div id="dashboard-main">
-      <div class="page-heading"><div><h1 id="dashboard-title">Oggetti</h1><p id="dashboard-subtitle">Dove si trovano le cose del progetto, in elenco o sulla mappa.</p></div></div>
+      <div class="page-heading"><div><h1 id="dashboard-title">Oggetti</h1><p id="dashboard-subtitle">Dove si trovano le cose del progetto, in elenco o sulla mappa.</p></div><label id="project-switch" class="project-switch">Progetto<select id="project"></select></label></div>
       <div class="section-bar">
       <nav id="sections" class="section-tabs" aria-label="Sezioni del progetto">
         <button id="tab-objects" class="section-tab" type="button" data-section="objects">Oggetti</button>
@@ -43,9 +43,8 @@
       </div>
       </div>
       <div class="filters" aria-label="Filtri">
-        <label>Progetto<select id="project"></select></label>
         <div id="water-filters" class="water-filters">
-        <label>Condominio<select id="building"></select></label>
+        <label id="building-field">Condominio<select id="building"></select></label>
         <button id="more-filters" class="button text more-filters" type="button" aria-expanded="false" aria-controls="water-filters">Altri filtri</button>
         <label class="secondary-filter unit-filter">Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
         </div>
@@ -58,7 +57,8 @@
       <section id="site-view" class="site-view" hidden aria-label="Disegno del condominio: scegli una scala"></section>
       </div>
       <div class="section-heading"><div><h2>Consumi registrati</h2><p id="table-scope" role="status" aria-live="polite">Tutti i periodi, in metri cubi.</p></div><span id="count" class="count"></span></div>
-      <div class="table-tools">
+      <div class="table-tools" role="group" aria-labelledby="table-tools-title">
+        <p id="table-tools-title" class="table-tools-title">Filtra la tabella</p>
         <label>Acqua<select id="kind" disabled><option value="all">Fredda e calda</option><option value="cold">Fredda (AFS)</option><option value="hot">Calda (ACS)</option></select></label>
         <label>Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
         <p id="selection" class="selection-clear" hidden></p>

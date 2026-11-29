@@ -135,6 +135,7 @@ async function loadProjects() {
   ]);
   if (generation !== state.generation) return;
   Object.assign(state, { projects, features, grants, memberships }); populate($('project'), projects, 'Nessun progetto');
+  $('project-switch').hidden = projects.length <= 1; // one project needs no choice: its name is the heading
   if (projects.some(p => p.id === selected)) $('project').value = selected;
   if (!projects.length) { setMode('objects'); $('sections').hidden = true; populate($('building'), [], 'Nessun condominio'); setEmpty('Nessun progetto', 'Crea un progetto nell’app Object Finder per iniziare.'); return; }
   await loadBuildings();
@@ -167,6 +168,8 @@ async function loadBuildings() {
   const { rows: buildings } = await buildingRows(allRows, { project_id: `eq.${projectId}`, order: 'name.asc,id.asc' }, 'id,name');
   if (generation !== state.generation) return;
   state.buildings = buildings; populate($('building'), buildings, 'Nessun condominio');
+  // One condominium needs no choice: its name heads the drawing and the summary instead.
+  $('building-field').hidden = buildings.length <= 1;
   if (!buildings.length) { setEmpty('Nessun condominio', 'Aggiungi un condominio al progetto (Impostazioni progetto › Condomini) per consultare i consumi.'); return; }
   await loadConsumption();
 }
@@ -249,7 +252,8 @@ function renderSummary() {
   const summary = seasonSummary(state.rows.filter(row => scope.ids.has(row.unit_id)), scope.units);
   box.replaceChildren(); box.hidden = !state.rows.length; state.summaryDrafts = null; if (!state.rows.length) return;
   const title = el('h2', 'Ultimo periodo registrato'); title.id = 'season-title';
-  box.append(title, el('p', `${scope.label || 'Tutto il condominio'}${summary ? ` · ${formatDate(summary.start)} – ${formatDate(summary.end)}` : ''}`, 'season-scope'));
+  const condominium = state.buildings.find(b => b.id === $('building').value)?.name;
+  box.append(title, el('p', `${scope.label || (condominium ? `Condominio ${condominium}` : 'Tutto il condominio')}${summary ? ` · ${formatDate(summary.start)} – ${formatDate(summary.end)}` : ''}`, 'season-scope'));
   if (!summary) { box.append(el('p', 'Nessun consumo registrato per questa selezione.', 'season-missing')); }
   else {
     const facts = el('dl', null, 'season-facts');
@@ -268,6 +272,7 @@ function renderSummary() {
       box.append(el('p', `Senza dati in questo periodo: ${shown.join(', ')}${summary.missing.length > shown.length ? ` e altri ${summary.missing.length - shown.length}` : ''}.`, 'season-missing'));
     }
   }
+  box.append(el('p', 'Sempre l’ultimo periodo registrato: non cambia con i filtri della tabella.', 'season-note'));
   const drafts = el('p', '', 'season-drafts'); drafts.hidden = true; state.summaryDrafts = drafts; box.append(drafts);
   if (state.draftText) { drafts.textContent = state.draftText; drafts.hidden = false; }
 }
