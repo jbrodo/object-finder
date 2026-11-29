@@ -21,7 +21,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
   try {
     for (const file of ['app.js', 'domain.js', 'review.js', 'review-domain.js', 'permissions.js', 'members.js', 'inventory-analytics.js', 'buildings.js', 'map.js', 'objects.js', 'site-model.js', 'xlsx.js', 'xlsx-import.js', 'package.json']) await writeFile(join(dir, file), await readFile(new URL(file, import.meta.url)));
     await writeFile(join(dir, 'config.js'), "export const supabaseUrl='https://test.supabase.co'; export const supabaseAnonKey='public-key';");
-    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home', 'inventory-filters', 'product-label', 'sections', 'tab-objects', 'tab-water', 'tab-inventory', 'objects-home', 'objects-filters', 'more-filters', 'project-settings', 'site-view', 'season-summary', 'water-overview', 'selection'];
+    const ids = ['login-panel', 'dashboard', 'dashboard-main', 'review-panel', 'open-review', 'permissions-panel', 'open-permissions', 'buildings-panel', 'open-buildings', 'water-chart', 'logout', 'account', 'notice', 'results', 'count', 'project', 'building', 'kind', 'unit', 'period', 'scroll-hint', 'password', 'email', 'login-form', 'login-button', 'login-status', 'login-error', 'dashboard-title', 'dashboard-subtitle', 'water-filters', 'water-view', 'inventory-home', 'inventory-filters', 'product-label', 'sections', 'tab-objects', 'tab-water', 'tab-inventory', 'objects-home', 'objects-filters', 'more-filters', 'project-settings', 'site-view', 'season-summary', 'water-overview', 'selection', 'table-scope'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements.kind.value = 'all'; elements.email.value = 'test@example.com'; elements.password.value = 'password';
     globalThis.document = { getElementById: id => elements[id], createElement: () => new Element() };
@@ -78,6 +78,7 @@ test('sign in, load authorized consumption, sign out and deny unauthorized proje
     elements.unit.value = 'unit'; elements.unit.events.change();
     assert.ok(findText(elements['water-chart']).includes('12,5 m³'));
     elements.kind.value = 'hot'; elements.kind.events.change();
+    assert.equal(elements['table-scope'].textContent, 'Tutti i periodi, solo acqua calda (ACS), in metri cubi.');
     assert.ok(findText(elements.results).includes('Nessun risultato per questi filtri'));
     elements.results.children[0].children[2].events.click();
     assert.ok(findText(elements.results).includes('12,5'));

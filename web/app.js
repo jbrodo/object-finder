@@ -344,6 +344,9 @@ function renderRows() {
     && ($('kind').value === 'all' || row.kind === $('kind').value)
     && ($('unit').value === 'all' || row.unit_id === $('unit').value)
     && ($('period').value === 'all' || `${row.period_start}/${row.period_end}` === $('period').value));
+  // The heading says which periods and water types the table holds, so it never contradicts the summary.
+  const period = $('period').value; const kind = $('kind').value;
+  $('table-scope').textContent = `${period === 'all' ? 'Tutti i periodi' : `Periodo ${period.split('/').map(formatDate).join(' – ')}`}${kind === 'all' ? '' : `, solo ${KIND_NAMES[kind].replace('Acqua', 'acqua')}`}, in metri cubi.`;
   renderChart(rows);
   if (!rows.length) {
     if (state.rows.length) setEmpty('Nessun risultato per questi filtri', 'Cambia la selezione o mostra tutti i consumi.', { label: 'Mostra tutti', run: resetFilters });
