@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { drawOrder, EXAMPLE_MODEL, formatSiteModel, hipRoof, labelSize, roomLabelFits, parseSiteModel, project, SiteModelError, unitsOfBlock, visibleWalls } from './site-model.js';
+import { drawOrder, EXAMPLE_MODEL, updateBlock, formatSiteModel, hipRoof, labelSize, roomLabelFits, parseSiteModel, project, SiteModelError, unitsOfBlock, visibleWalls } from './site-model.js';
 
 test('the example model is valid and keeps its shapes', () => {
   const model = parseSiteModel(JSON.stringify(EXAMPLE_MODEL));
@@ -76,4 +76,15 @@ test('labels keep at least 12 px on screen and room names show only where they f
   assert.equal(labelSize(12, 0.5), 24);
   assert.equal(roomLabelFits('Box 2–8', 20, 4), true);
   assert.equal(roomLabelFits('Centrale termica', 6, 4), false);
+});
+
+test('a scala can be renamed and re-floored without touching its geometry', () => {
+  const raw = updateBlock(EXAMPLE_MODEL, 'b', { label: 'Scala B (civico 70)', section: 'B', floors: 5, roof: 'hip' });
+  const block = raw.blocks.find(b => b.id === 'b');
+  assert.deepEqual([block.label, block.floors, block.roof], ['Scala B (civico 70)', 5, 'hip']);
+  assert.deepEqual(block.footprint, EXAMPLE_MODEL.blocks[1].footprint);
+  assert.equal(EXAMPLE_MODEL.blocks[1].floors, 4, 'the original is not changed');
+  assert.throws(() => updateBlock(EXAMPLE_MODEL, 'c', { roof: 'hip' }), /pianta rettangolare/);
+  assert.throws(() => updateBlock(EXAMPLE_MODEL, 'a', { floors: 0 }), /floors/);
+  assert.equal('roof' in updateBlock(EXAMPLE_MODEL, 'a', { roof: 'flat' }).blocks[0], false);
 });

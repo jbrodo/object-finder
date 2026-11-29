@@ -264,7 +264,7 @@ export const EXAMPLE_MODEL = {
  * drawing, and a line saying what is selected. `describe(id)` gives the facts for a block or the
  * garage; `onSelect(block|null)` reports a choice. Returns `{ select(id) }`.
  */
-export function mountSiteView(container, model, { describe = () => '', onSelect = () => {}, selected = null } = {}) {
+export function mountSiteView(container, model, { describe = () => '', onSelect = () => {}, selected = null, prompt = 'Scegli una scala per vederne i dati.' } = {}) {
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (className) n.className = className; return n; };
   let level = 'ground', current = selected;
   const bar = el('div', null, 'site-bar');
@@ -290,7 +290,7 @@ export function mountSiteView(container, model, { describe = () => '', onSelect 
       onRoom: room => { info.textContent = room ? `${room.label} · ${ROOM_KINDS[room.kind]}` : [model.garage.label, describe('garage')].filter(Boolean).join(' · '); } });
     const block = model.blocks.find(b => b.id === current);
     info.textContent = level === 'garage' ? [model.garage.label, describe('garage')].filter(Boolean).join(' · ')
-      : block ? [block.label, describe(block.id)].filter(Boolean).join(' · ') : 'Scegli una scala per vederne i dati.';
+      : block ? [block.label, describe(block.id)].filter(Boolean).join(' · ') : prompt;
   }
   draw();
   return { select: id => choose(id, false) };
@@ -298,3 +298,15 @@ export function mountSiteView(container, model, { describe = () => '', onSelect 
 
 // Readable JSON for the editor: one [x, y] point per line instead of one number per line.
 export const formatSiteModel = model => JSON.stringify(model, null, 1).replace(/\[\s*(-?[\d.e+-]+),\s*(-?[\d.e+-]+)\s*\]/g, '[$1, $2]');
+
+// Changes a scala's name, section, floors or roof in the raw model and returns the new raw object;
+// geometry is untouched. Throws SiteModelError when the result would not be a valid model.
+export function updateBlock(raw, id, changes) {
+  const copy = structuredClone(raw);
+  const block = copy.blocks?.find(b => (b.id ?? '') === id); if (!block) throw new SiteModelError(`Scala «${id}» non trovata`);
+  const label = String(changes.label ?? block.label ?? '').trim(); const section = String(changes.section ?? block.section ?? '').trim();
+  Object.assign(block, { label, section, floors: Number(changes.floors ?? block.floors), roof: changes.roof ?? block.roof ?? 'flat' });
+  if (block.roof === 'flat') delete block.roof;
+  parseSiteModel(copy);
+  return copy;
+}

@@ -1,4 +1,4 @@
-import { EXAMPLE_MODEL, formatSiteModel, mountSiteView, parseSiteModel, SiteModelError } from './site-model.js';
+import { EXAMPLE_MODEL, formatSiteModel, mountSiteView, parseSiteModel, SiteModelError, updateBlock } from './site-model.js';
 import { createMap, searchAddress, validCoords } from './map.js';
 
 const make = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
@@ -138,14 +138,46 @@ export function createBuildings({ root, context, allRows, request, close }) {
         text.value = building.site_model ? formatSiteModel(building.site_model) : ''; label.append(text);
         const note = make('p'); note.className = 'model-note'; note.setAttribute('role', 'status');
         const actions = make('div'); actions.className = 'model-actions';
-        const button = (text, className, action) => { const b = make('button', text); b.type = 'button'; b.className = `button ${className}`; b.addEventListener('click', action); actions.append(b); return b; };
-        const show = () => {
-          if (!text.value.trim()) { preview.replaceChildren(); note.textContent = 'Nessun disegno: parti dall’esempio e modificalo.'; return null; }
-          try { const model = parseSiteModel(text.value); mountSiteView(preview, model, { describe: id => { const b = model.blocks.find(x => x.id === id); return b ? `${b.floors} piani${b.section ? ` · scala «${b.section}»` : ''}` : ''; } }); note.textContent = ''; return model; }
-          catch (error) { note.textContent = error instanceof SiteModelError ? `${error.message}.` : 'Disegno non valido.'; return null; }
+        const jsonActions = make('div'); jsonActions.className = 'model-actions';
+        const button = (text, className, action, into = actions) => { const b = make('button', text); b.type = 'button'; b.className = `button ${className}`; b.addEventListener('click', action); into.append(b); return b; };
+        // Clicking a scala in the preview opens a small form for what people usually change:
+        // name, section, floors and roof. Geometry stays in the JSON.
+        const blockForm = make('div'); blockForm.className = 'block-form';
+        const openBlock = block => {
+          blockForm.replaceChildren(); if (!block) return;
+          const field = (labelText, input) => { const l = make('label', labelText); l.append(input); return l; };
+          const name = make('input'); name.value = block.label; name.maxLength = 80;
+          const section = make('input'); section.value = block.section; section.maxLength = 80;
+          const floors = make('input'); floors.type = 'number'; floors.min = '1'; floors.max = '40'; floors.value = String(block.floors);
+          const roof = make('select'); roof.add(new Option('Piano', 'flat')); roof.add(new Option('A padiglione', 'hip'));
+          if (block.footprint.length !== 4 && !block.roofBase) roof.options[1].disabled = true;
+          roof.value = block.roof;
+          const apply = make('button', 'Applica al disegno'); apply.type = 'button'; apply.className = 'button outlined';
+          const closeForm = make('button', 'Chiudi'); closeForm.type = 'button'; closeForm.className = 'button text';
+          apply.addEventListener('click', () => {
+            try {
+              const updated = updateBlock(JSON.parse(text.value), block.id, { label: name.value, section: section.value, floors: Number(floors.value), roof: roof.value });
+              text.value = formatSiteModel(updated); show(block.id);
+              note.textContent = `${name.value.trim() || 'Scala'} aggiornata nel disegno: premi «Salva disegno» per salvarla.`;
+            } catch (error) { note.textContent = error instanceof SiteModelError ? `${error.message}.` : 'Modifica non valida.'; }
+          });
+          closeForm.addEventListener('click', () => { blockForm.replaceChildren(); show(); });
+          const buttons = make('div'); buttons.className = 'model-actions'; buttons.append(apply, closeForm);
+          blockForm.append(make('h4', `Modifica ${block.label}`),
+            field('Nome', name), field('Sigla della scala (come negli appartamenti)', section), field('Piani', floors), field('Tetto', roof), buttons);
+          name.focus?.();
         };
-        if (!text.value) button('Parti dall’esempio', 'text', () => { text.value = formatSiteModel(EXAMPLE_MODEL); show(); });
-        button('Aggiorna l’anteprima', 'text', show);
+        const show = (selected = null) => {
+          if (!text.value.trim()) { preview.replaceChildren(); blockForm.replaceChildren(); note.textContent = 'Nessun disegno: parti dall’esempio e modificalo.'; return null; }
+          try {
+            const model = parseSiteModel(text.value);
+            mountSiteView(preview, model, { selected, prompt: 'Clicca una scala per cambiarne nome, sigla, piani e tetto.', onSelect: openBlock,
+              describe: id => { const b = model.blocks.find(x => x.id === id); return b ? `${b.floors} piani${b.section ? ` · sigla «${b.section}»` : ''}` : ''; } });
+            note.textContent = ''; return model;
+          } catch (error) { note.textContent = error instanceof SiteModelError ? `${error.message}.` : 'Disegno non valido.'; return null; }
+        };
+        if (!text.value) button('Parti dall’esempio', 'text', () => { text.value = formatSiteModel(EXAMPLE_MODEL); show(); }, jsonActions);
+        button('Aggiorna l’anteprima', 'text', () => show(), jsonActions);
         const save = async value => {
           if (busy) return; busy = true; note.textContent = 'Salvataggio…';
           try {
@@ -156,14 +188,14 @@ export function createBuildings({ root, context, allRows, request, close }) {
           } catch { note.textContent = 'Impossibile salvare il disegno. Serve il ruolo di collaboratore o superiore.'; }
           finally { busy = false; }
         };
-        button('Salva disegno', 'outlined', () => { const model = show(); if (model) save(model); });
+        button('Salva disegno', 'outlined', () => { const model = show(); if (model) save(JSON.parse(text.value)); });
         if (building.site_model) button('Rimuovi disegno', 'text danger', () => { if (globalThis.confirm('Rimuovere il disegno del condominio?')) { text.value = ''; show(); save(null); } });
-        // The JSON is for whoever draws the model: behind a disclosure, open only when there is none yet.
+        // The JSON is for whoever draws the geometry: behind a disclosure, open only when there is none yet.
         const advanced = make('details'); advanced.className = 'model-advanced'; advanced.open = !text.value;
         const help = make('p', 'Misure in metri sulla pianta (x verso est, y verso sud). In "blocks" ogni elemento è una scala: "section" è la stessa sigla usata per gli appartamenti. "roof": "hip" per il tetto a padiglione; in "garage" corsie, rampa e locali del piano −1.');
         help.className = 'model-help';
-        advanced.append(make('summary', 'Modifica avanzata (JSON)'), help, label, actions);
-        box.append(preview, note, advanced); show();
+        advanced.append(make('summary', 'Modifica avanzata (JSON)'), help, label, jsonActions);
+        box.append(preview, blockForm, note, actions, advanced); show();
         return box;
       }
 

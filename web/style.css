@@ -615,3 +615,12 @@ h1, h2, h3 { text-wrap: balance; }
 }
 .water-filters.has-model .more-filters { align-self: end; min-height: 44px; }
 .site-model .garage-room:hover, .site-model .garage-room:focus-visible { stroke: #1f5f8b; stroke-width: 2; outline: none; }
+
+/* Editing a scala from the drawing: a small form under the preview. */
+.block-form:not(:empty) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 10px 14px; margin: 0 0 12px; padding: 14px 16px; border-radius: 12px; background: #edf3f6; }
+.block-form h4 { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
+.block-form label { display: grid; gap: 4px; font-size: .8125rem; font-weight: 600; color: #293f4d; }
+.block-form input, .block-form select { min-height: 40px; padding: 6px 10px; border: 1px solid #aab9c2; border-radius: 8px; background: #fff; font: inherit; font-weight: 400; }
+.block-form .model-actions { grid-column: 1 / -1; }
+.model-editor > .model-actions { margin-bottom: 4px; }
+@media (max-width: 750px) { .block-form:not(:empty) { grid-template-columns: 1fr 1fr; } }
