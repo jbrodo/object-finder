@@ -211,10 +211,22 @@ atomicamente che i valori confermati siano quelli revisionati, anche se un'altra
 La migration 023 aggiunge un bucket privato Supabase per documenti fino a 6 MiB: le immagini JPEG e
 PNG possono essere visualizzate nella revisione web; PDF e XLSX possono essere scaricati. Solo i
 membri con `water/view` e `water/import` possono consultarli; l'autore della bozza può allegarli
-prima della conferma. La creazione delle bozze avviene ancora tramite gli strumenti locali
-documentati sotto; la revisione non avvia direttamente Excel o OCR. Un caricamento interrotto dopo
+prima della conferma. Le bozze da foto si creano ancora con gli strumenti locali documentati
+sotto; la revisione non avvia l'OCR. Un caricamento interrotto dopo
 la registrazione del documento può lasciare un riferimento senza file: la schermata segnala che il
 documento non è disponibile; la pulizia dei riferimenti orfani resta da implementare.
+
+**Importazione Excel dal web.** In *Importa e rivedi* → *Importa da Excel*, chi ha `water/view` e
+`water/import` sceglie un `.xlsx` (massimo 6 MB). Il file viene letto nel browser da `web/xlsx.js`,
+porting di `water_xlsx.py` con le stesse intestazioni, regole numeriche e avvisi; un test confronta
+i due estrattori sullo stesso file. Prima dell'invio la pagina mostra i fogli riconosciuti (selezionabili),
+quelli esclusi con il motivo e il conteggio degli avvisi per riga. Se ci sono fogli esclusi, occorre
+dichiarare di averli controllati: a differenza di `water_stage.py`, che rifiuta il file, l'esclusione
+è esplicita e visibile. *Crea bozza* chiama `stage_water_candidates` (1–1000 righe, una transazione) e,
+se richiesto, allega il file originale. L'identificativo della bozza è generato una volta per file: se
+la risposta si perde, il nuovo tentativo usa lo stesso ID e le stesse righe e, se la bozza esiste già,
+la apre invece di duplicarla. Appartamenti e date si assegnano poi nella revisione. Il flusso è
+verificato con test automatici e in Chrome con dati simulati, non ancora contro Supabase reale.
 
 Su Android, Impostazioni → Progetto → Consumi d'acqua apre la consultazione online; gli utenti con
 permesso di importazione possono aprire le bozze, correggerle e confermarle, e allegare o mostrare

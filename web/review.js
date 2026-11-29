@@ -1,4 +1,6 @@
 import { canReview, reviewRow } from './review-domain.js';
+import { extractWaterCandidates, MAX_ARCHIVE, oversizedFields, sheetOf, XlsxError } from './xlsx.js';
+import { asXlsxFile, buildStagePayload, MAX_DRAFT_ROWS, sheetSummary, sourceName, stageDraft, warningSummary, XLSX_MIME } from './xlsx-import.js';
 
 const el = (tag, text, className) => {
   const node = document.createElement(tag);
@@ -48,6 +50,7 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
   async function open() {
     const current = ++epoch; clearUrls(); contextSnapshot = context(); draft = null; dirty.clear(); checked.clear();
     clearRoot('Importazioni da rivedere', 'Scegli una bozza dell’edificio selezionato.'); status('Caricamento delle importazioni…');
+    if (canReview(contextSnapshot.grants, contextSnapshot.projectId, contextSnapshot.userId, 'import')) root.append(renderImport());
     try {
       const filter = { project_id: uuidFilter(contextSnapshot.projectId), building_id: uuidFilter(contextSnapshot.buildingId) };
       const [items, allUnits] = await Promise.all([
@@ -77,8 +80,8 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
         allRows('water_import_documents', { ...filters, select: 'id,storage_path,filename,media_type,created_by', order: 'created_at.asc,id.asc' }),
       ]);
       if (current !== epoch) return;
-      rows = fetched; documents = files; status(''); renderDraft();
-    } catch { if (current === epoch) status('Impossibile caricare le righe. Torna all’elenco e riprova.', true); }
+      rows = fetched; documents = files; status(''); renderDraft(); return true;
+    } catch { if (current === epoch) status('Impossibile caricare le righe. Torna all’elenco e riprova.', true); return false; }
   }
   function renderDraft() {
     const editable = draft.created_by === contextSnapshot.userId;
@@ -155,6 +158,97 @@ export function createReview({ root, context, allRows, request, uploadDocument, 
       section.append(form);
     }
     return section;
+  }
+  function renderImport() {
+    const details = el('details', null, 'xlsx-import'); details.append(el('summary', 'Importa da Excel'));
+    details.append(el('p', 'Il file viene letto in questa pagina e diventa una bozza da rivedere: nessun consumo viene registrato finché non confermi. Nella bozza assegnerai appartamenti e date.', 'review-info'));
+    const form = el('form', null, 'xlsx-import-form');
+    const file = el('input'); file.type = 'file'; file.required = true; file.accept = `.xlsx,${XLSX_MIME}`;
+    const preview = el('div', null, 'xlsx-preview'); preview.setAttribute('aria-live', 'polite');
+    form.append(createField('File Excel (.xlsx, massimo 6 MB)', file), preview); details.append(form);
+    let parsed = null; let reading = 0; let submitDraft = null;
+    file.addEventListener('change', async () => {
+      const current = ++reading; const chosen = file.files?.[0]; parsed = null; submitDraft = null; preview.replaceChildren();
+      if (!chosen) return;
+      if (chosen.size > MAX_ARCHIVE) { preview.append(el('p', 'Il file supera 6 MB.', 'inline-error')); return; }
+      preview.append(el('p', 'Lettura del file…', 'review-info'));
+      try {
+        const result = await extractWaterCandidates(new Uint8Array(await chosen.arrayBuffer()));
+        if (current !== reading) return;
+        parsed = { file: asXlsxFile(chosen), result, importId: crypto.randomUUID(), attempted: false }; renderPreview();
+      } catch (error) {
+        if (current !== reading) return;
+        preview.replaceChildren(el('p', error instanceof XlsxError ? `Impossibile leggere il file: ${error.message}.` : 'Impossibile leggere il file. Controlla che sia un .xlsx.', 'inline-error'));
+      }
+    });
+    function renderPreview() {
+      preview.replaceChildren();
+      const { result } = parsed; const sheets = sheetSummary(result); const selected = new Set(sheets.map(s => s.name)); const sheetBoxes = [];
+      if (!sheets.length) {
+        preview.append(el('p', 'Nessuna riga riconosciuta. Servono le colonne APPARTAMENTO e almeno una tra AFS STAGIONE, ACS STAGIONE, AFS LETTURA, ACS LETTURA (MC).', 'inline-error'));
+      } else {
+        const fieldset = el('fieldset', null, 'xlsx-sheets'); fieldset.append(el('legend', 'Fogli da importare'));
+        for (const sheet of sheets) {
+          const box = el('input'); box.type = 'checkbox'; box.checked = true; sheetBoxes.push(box);
+          box.addEventListener('change', () => { if (box.checked) selected.add(sheet.name); else selected.delete(sheet.name); sync(); });
+          const label = createField(`${sheet.name} · ${sheet.rows} ${sheet.rows === 1 ? 'riga' : 'righe'} `, box); label.className = 'verify-row'; fieldset.append(label);
+        }
+        preview.append(fieldset);
+      }
+      let acknowledge = null;
+      if (result.warnings.length) {
+        preview.append(el('p', 'Questi fogli non verranno importati:', 'review-warning'));
+        const list = el('ul', null, 'xlsx-skipped');
+        for (const warning of result.warnings) list.append(el('li', `${warning.sheet || 'Senza nome'}: ${warning.reason}`));
+        preview.append(list);
+        acknowledge = el('input'); acknowledge.type = 'checkbox'; acknowledge.addEventListener('change', sync);
+        const label = createField('Ho controllato che i fogli esclusi non contengano consumi da importare ', acknowledge); label.className = 'verify-row'; preview.append(label);
+      }
+      const notes = el('ul', null, 'xlsx-notes'); preview.append(notes);
+      const attach = el('input'); attach.type = 'checkbox'; attach.checked = true;
+      const attachLabel = createField('Allega il file originale alla bozza (può contenere metadati, ad esempio l’autore) ', attach); attachLabel.className = 'verify-row';
+      const error = el('p', '', 'inline-error'); error.setAttribute('role', 'alert');
+      const submit = el('button', 'Crea bozza', 'button primary'); submit.type = 'submit';
+      if (sheets.length) preview.append(attachLabel, error, submit);
+      const chosenRows = () => result.rows.filter(row => selected.has(sheetOf(row)));
+      function sync() {
+        const rows = chosenRows(); const tooLong = oversizedFields(rows); notes.replaceChildren();
+        if (sheets.length) notes.append(el('li', `${rows.length} ${rows.length === 1 ? 'riga selezionata' : 'righe selezionate'}`));
+        for (const item of warningSummary(rows)) notes.append(el('li', `${item.count} con ${item.label}`));
+        const problem = rows.length > MAX_DRAFT_ROWS ? `Una bozza può contenere al massimo ${MAX_DRAFT_ROWS} righe: deseleziona alcuni fogli.`
+          : tooLong.length ? `Testo troppo lungo (oltre 200 caratteri) in ${tooLong.slice(0, 3).join(', ')}${tooLong.length > 3 ? '…' : ''}.` : '';
+        error.textContent = problem;
+        submit.disabled = busy || !rows.length || !!problem || (acknowledge && !acknowledge.checked);
+      }
+      submitDraft = async () => {
+        sync(); if (submit.disabled) return;
+        const rows = chosenRows(); const draftContext = contextSnapshot; const current = epoch;
+        busy = true; submit.disabled = true; file.disabled = true; status('Creazione della bozza…');
+        // After a first attempt the draft may exist on the server: keep the same rows for the retry.
+        parsed.attempted = true; for (const box of sheetBoxes) box.disabled = true;
+        let attachNote = '';
+        try {
+          const payload = buildStagePayload({ rows, projectId: draftContext.projectId, buildingId: draftContext.buildingId, importId: parsed.importId, fileName: parsed.file.name });
+          await stageDraft(request, payload);
+          if (attach.checked) {
+            status('Caricamento del file originale…');
+            try { await uploadDocument(parsed.file, draftContext, parsed.importId); }
+            catch { attachNote = ' Il file originale non è stato allegato: puoi allegarlo dalla bozza.'; }
+          }
+        } catch {
+          busy = false; file.disabled = false; sync();
+          if (current === epoch) status('Impossibile creare la bozza. Controlla la connessione e i permessi, poi riprova: la bozza non verrà duplicata.', true);
+          return;
+        }
+        busy = false;
+        if (current !== epoch) return;
+        const loaded = await loadDraft({ id: parsed.importId, source_name: sourceName(parsed.file.name), source_type: 'xlsx', created_by: draftContext.userId, confirmed_at: null });
+        if (loaded) status(`Bozza creata con ${rows.length} ${rows.length === 1 ? 'riga' : 'righe'}. Assegna appartamenti e date, poi controlla ogni riga.${attachNote}`, !!attachNote);
+      };
+      sync();
+    }
+    form.addEventListener('submit', event => { event.preventDefault(); if (submitDraft && !busy) return submitDraft(); });
+    return details;
   }
   function renderCreateUnit() {
     const details = el('details', null, 'add-unit'); details.append(el('summary', 'Aggiungi appartamento'));
