@@ -1,9 +1,9 @@
 name: Web app
 on:
   push:
-    paths: ["web/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "web-next/**", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["web/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "web-next/**", ".github/workflows/web.yml"]
 permissions:
   contents: read
 jobs:
@@ -24,3 +24,16 @@ jobs:
           PUBLIC_SUPABASE_URL: https://example.supabase.co
           PUBLIC_SUPABASE_ANON_KEY: sb_publishable_example
         run: npm run build
+
+  verify-next:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-next
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run test
+      - run: bun run build

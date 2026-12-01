@@ -1,0 +1,40 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { ImportExcel } from './ImportExcel'
+
+vi.mock('../../../web/xlsx.js', () => ({ MAX_ARCHIVE: 6291456, XlsxError: class extends Error {}, extractWaterCandidates: async () => ({ rows: [{ source_row: 'F!A2', unit_label: 'A1', period_label: '', raw_amount: '2', warnings: [] }], warnings: [{ sheet: 'Ignorato', reason: 'vuoto' }] }), oversizedFields: () => [], sheetOf: () => 'F' }))
+vi.mock('../../../web/xlsx-import.js', () => ({ MAX_DRAFT_ROWS: 1000, XLSX_MIME: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', asXlsxFile: (file: File) => file, sheetSummary: () => [{ name: 'F', rows: 1 }], warningSummary: () => [], buildStagePayload: (args: { importId: string }) => ({ p_import_id: args.importId }), stageDraft: async (request: (path: string, init: RequestInit) => Promise<unknown>, payload: unknown) => request('/rest/v1/rpc/stage_water_candidates', { method: 'POST', body: JSON.stringify(payload) }) }))
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+it('richiede la verifica dei fogli esclusi e crea solo una bozza', async () => {
+  const fetchMock = vi.fn(async (...args: [string, RequestInit?]) => { void args; return new Response(JSON.stringify('id')) })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<ImportExcel config={{ url: 'https://test.example', key: 'key' }} token="token" projectId="p" buildingId="b" onCreated={() => {}} onExpired={() => {}} />)
+  const file = new File(['x'], 'letture.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(1) })
+  fireEvent.change(screen.getByLabelText(/File Excel/), { target: { files: [file] } })
+  const button = await screen.findByRole('button', { name: 'Crea bozza' })
+  expect(button).toBeDisabled()
+  fireEvent.click(screen.getByLabelText(/Ho controllato/))
+  fireEvent.click(screen.getByLabelText(/Allega il file/))
+  fireEvent.click(button)
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+  expect(fetchMock.mock.calls[0][0]).toContain('/rpc/stage_water_candidates')
+  expect(screen.queryByRole('button', { name: /conferma/i })).not.toBeInTheDocument()
+})
+
+it('ripete una creazione fallita con lo stesso identificativo e gli stessi fogli', async () => {
+  const fetchMock = vi.fn(async (...args: [string, RequestInit?]) => { void args; return new Response(JSON.stringify('id'), { status: fetchMock.mock.calls.length === 1 ? 500 : 200 }) })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<ImportExcel config={{ url: 'https://test.example', key: 'key' }} token="token" projectId="p" buildingId="b" onCreated={() => {}} onExpired={() => {}} />)
+  const file = new File(['x'], 'letture.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(1) })
+  fireEvent.change(screen.getByLabelText(/File Excel/), { target: { files: [file] } })
+  fireEvent.click(await screen.findByLabelText(/Ho controllato/))
+  fireEvent.click(screen.getByLabelText(/Allega il file/))
+  fireEvent.click(screen.getByRole('button', { name: 'Crea bozza' }))
+  await screen.findByText(/la bozza non verrà duplicata/)
+  expect(screen.getByLabelText(/F · 1 riga/)).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Crea bozza' }))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  expect(fetchMock.mock.calls[0][1]?.body).toBe(fetchMock.mock.calls[1][1]?.body)
+})

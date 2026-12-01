@@ -45,3 +45,11 @@ Immagine ChatGPT 29 nov 2026, 22_03_10.webp
 Immagine ChatGPT 29 nov 2026, 22_03_17.webp
 Immagine ChatGPT 29 nov 2026, 22_03_23.webp
 Immagine ChatGPT 29 nov 2026, 22_03_29.webp
+pasubio-model.json
+web-next/node_modules/
+web-next/dist/
+web-next/.env.local
+web-next/.env.*.local
+web-next/.env
+web-next/.env.production
+web-next/*.tsbuildinfo
