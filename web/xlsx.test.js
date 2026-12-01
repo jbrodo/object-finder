@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { extractWaterCandidates, number, oversizedFields, XlsxError } from './xlsx.js';
+import { extractWaterCandidates, number, oversizedFields, readSheetGrid, seasonMismatch, seasonOf, sourceExcerpt, XlsxError } from './xlsx.js';
 import { zip } from './zip-fixture.js';
 
 const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -75,4 +75,25 @@ test('damaged, foreign or oversized archives are rejected', async () => {
 test('values longer than the database limits are reported before sending', () => {
   const row = { source_row: 'F!A1', unit_label: 'x'.repeat(201), period_label: '', raw_amount: '' };
   assert.deepEqual(oversizedFields([row, { ...row, source_row: 'F!A2', unit_label: 'A1' }]), ['F!A1']);
+});
+
+test('shows the original row with its headings and the cell the value came from', async () => {
+  const grid = await readSheetGrid(await workbook(SAMPLE, ['ACS LETTURA (MC)']));
+  const excerpt = sourceExcerpt(grid, '21-22 - AFS!F2');
+  assert.equal(excerpt.sheet, '21-22 - AFS'); assert.equal(excerpt.col, 'F'); assert.equal(excerpt.rowNumber, 2); assert.equal(excerpt.headerNumber, 1);
+  assert.deepEqual(excerpt.columns, ['B', 'E', 'F', 'G', 'I']);
+  assert.deepEqual(excerpt.header, ['APPARTAMENTO', 'AFS LETTURA', 'AFS STAGIONE', 'ACS LETTURA (MC)', 'anno']);
+  assert.deepEqual(excerpt.values, ['A1', '120', '12,50', '+007', '21-22']);
+  assert.deepEqual(sourceExcerpt(grid, '21-22 - AFS!F5').values, ['', '', '9', '', '']);
+  assert.equal(sourceExcerpt(grid, 'Altro foglio!F2'), null);
+  assert.equal(sourceExcerpt(grid, '21-22 - AFS!F99'), null);
+});
+
+test('a sheet named for another season than the file is pointed out', () => {
+  assert.equal(seasonOf('Ripartizione acqua stagione 2025-26.xlsx'), '25-26');
+  assert.equal(seasonOf('21-22 - AFS'), '21-22');
+  assert.equal(seasonOf('letture 2025-10-01.xlsx'), null);
+  assert.deepEqual(seasonMismatch('21-22 - AFS', 'stagione 2025-26.xlsx'), { sheet: '21-22', file: '25-26' });
+  assert.equal(seasonMismatch('25-26 - AFS', 'stagione 2025/2026.xlsx'), null);
+  assert.equal(seasonMismatch('AFS', 'stagione 2025-26.xlsx'), null);
 });

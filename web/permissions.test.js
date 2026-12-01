@@ -24,7 +24,7 @@ test('explicit member grants are saved and a rejected change is reversed', async
         calls.push({ path, options }); if (reject) throw new Error('denied'); return [{}];
       } });
     await ui.open();
-    const check = walk(root).find(n => n.attributes['aria-label'] === 'Consulta: a@example.com · Consumi acqua');
+    const check = walk(root).find(n => n.attributes['aria-label'] === 'Consulta: a@example.com · Consumi d’acqua');
     check.checked = true; await check.events.change();
     assert.equal(JSON.parse(calls[0].options.body).permission, 'view');
     reject = true; check.checked = false; await check.events.change();
@@ -98,7 +98,7 @@ test('members: adding an account, inviting a new email and falling back to a man
     assert.ok(text(root).includes('è già membro'));
     assert.ok(!calls.some(c => c.path?.endsWith('invite_project_member')));
     email().value = ' Esiste@Example.com '; await form().events.submit({});
-    assert.ok(text(root).includes('esiste@example.com aggiunto come editor.'));
+    assert.ok(text(root).includes('esiste@example.com aggiunto come collaboratore.'));
     assert.ok(!calls.some(c => c.path?.includes('send-invite')));
     email().value = 'nuovo@example.com'; await form().events.submit({});
     assert.deepEqual(calls.find(c => c.body?.p_email === 'nuovo@example.com').body, { p_project: 'p', p_email: 'nuovo@example.com', p_role: 'editor' });
@@ -135,4 +135,37 @@ test('member helpers', () => {
   assert.equal(emailOutcome(null).sent, true);
   assert.equal(emailOutcome({ status: 429, detail: { message: 'Riprova tra 5 minuti.' } }).text, 'Riprova tra 5 minuti.');
   assert.equal(emailOutcome({ status: 404 }).sent, false);
+});
+
+test('members without access are flagged and new accounts can get «Consulta» right away', async () => {
+  globalThis.document = { createElement: tag => new Node(tag), createTextNode: t => { const n = new Node(); n.textContent = t; return n; } };
+  try {
+    const root = new Node('section'); const calls = [];
+    const members = [{ user_id: 'me', email: 'io@example.com', role: 'owner' }, { user_id: 'u2', email: 'b@example.com', role: 'viewer' }];
+    const ui = createPermissions({ root, close() {}, context: () => ({ projectId: 'p', projectName: 'Casa', userId: 'me' }),
+      allRows: async table => table === 'project_features' ? [{ feature: 'water', enabled: true }, { feature: 'inventory_analytics', enabled: false }]
+        : table === 'project_feature_grants' ? [{ feature: 'water', user_id: 'me', permission: 'view' }] : [],
+      request: async (path, options = {}) => {
+        const body = options.body ? JSON.parse(options.body) : null; calls.push({ path, body });
+        if (path.includes('list_project_members')) return members;
+        if (path.includes('invite_project_member')) { members.push({ user_id: 'u3', email: body.p_email, role: body.p_role }); return 'added'; }
+        return [{}];
+      } });
+    await ui.open();
+    const warnings = walk(root).filter(n => n.className === 'member-warning');
+    assert.equal(warnings.length, 1);
+    assert.equal(byLabel(root, 'Importa: b@example.com · Analisi inventario'), undefined);
+    assert.ok(byLabel(root, 'Gestisce: b@example.com · Consumi d’acqua'));
+    assert.ok(text(root).includes('elimina appartamenti e consumi registrati'), 'each permission explains itself under its name');
+    assert.ok(byText(root, 'Dai «Consulta» a tutti (1 membro)'), 'one step gives «Consulta» to whoever lacks it');
+    await byText(root, 'Dai «Consulta» a tutti (1 membro)').events.click();
+    assert.deepEqual(calls.findLast(c => c.path === '/rest/v1/project_feature_grants').body, [{ project_id: 'p', feature: 'water', user_id: 'u2', permission: 'view' }]);
+    calls.length = 0;
+    const form = walk(root).find(n => n.tag === 'form');
+    walk(form).find(n => n.tag === 'input' && n.type === 'email').value = 'nuova@example.com';
+    await form.events.submit({});
+    const grant = calls.find(c => c.path === '/rest/v1/project_feature_grants');
+    assert.deepEqual(grant.body, [{ project_id: 'p', feature: 'water', user_id: 'u3', permission: 'view' }]);
+    assert.ok(text(root).includes('nuova@example.com aggiunto come collaboratore, con «Consulta» sulle funzioni attive.'));
+  } finally { delete globalThis.document; }
 });

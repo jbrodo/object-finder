@@ -1,0 +1,2 @@
+Roboto (variable, wght 100-900), SIL Open Font License 1.1, downloaded from Google Fonts with `impeccable font-fetch "Roboto"` on 2026-11-29.
+Files: roboto-latin.woff2, roboto-latin-ext.woff2 (unchanged).

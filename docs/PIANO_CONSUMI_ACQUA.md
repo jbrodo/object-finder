@@ -200,6 +200,15 @@ Per provarla in locale, copiare `web/config.example.js` in `web/config.js`, inse
 `http://localhost:8000`. `config.js` è ignorato da Git e non deve contenere service role o secret key.
 La configurazione deve puntare a un database su cui siano già state applicate le migrazioni richieste.
 
+Il web ha tre sezioni per progetto, come schede: **Oggetti** (sempre, per ogni membro), **Consumi
+d'acqua** e **Analisi inventario** (se attive e concesse); riapre l'ultima scelta per progetto. Gli
+oggetti si consultano in sola lettura: elenco con ricerca (nome, note, luogo, prestito) e filtri per
+luogo (con i luoghi interni) e categoria, mappa dei punti GPS, e scheda con «Dove si trova» per primo
+(percorso del luogo, descrizione, GPS con precisione e mappa), prestito, foto dal bucket privato
+`object-photos`, note e storico posizioni. Le mappe usano Leaflet 1.9.4 copiato in `web/vendor/leaflet`
+e le tessere di OpenStreetMap; la posizione degli edifici si sceglie sulla mappa o cercando l'indirizzo
+su Nominatim (solo il testo cercato, al massimo una richiesta al secondo).
+
 In locale si avvia con `cd web && npm run serve` (porta 8000, `PORT=…` per cambiarla): il server
 risponde con `Cache-Control: no-store`, così il browser carica sempre i moduli JavaScript aggiornati,
 ascolta solo su 127.0.0.1 e serve solo i file di `web/`. `config.js` va creato da `config.example.js`.
@@ -360,3 +369,25 @@ non è stato verificato contro un'istanza PostgREST reale.
 - Quali funzioni amministrative e di importazione Excel servono anche su Android?
 - Per quanto tempo conservare foto e documenti, e chi può eliminarli?
 - Quale servizio OCR offre risultati, costi e trattamento dei dati adatti ai documenti reali?
+
+## Disegno del condominio (web)
+
+Nell’interfaccia il record `buildings` si chiama **condominio**; nel disegno ogni elemento di `"blocks"` è una **scala**,
+collegata agli appartamenti con `"section"`.
+
+Ogni edificio può avere un modello isometrico del complesso (`buildings.site_model`, migrazione 024),
+disegnato in SVG da `web/site-model.js`: lotto, edifici estrusi dalla pianta con il numero di piani,
+vialetti, rampa e autorimessa del piano −1 con le corsie sotto gli spazi tra gli edifici.
+
+- Si scrive in Edifici → «Modello del complesso» come JSON (metri sulla pianta, x verso est, y verso sud),
+  con anteprima; «Parti dall’esempio» inserisce un complesso fittizio da modificare.
+- Ogni scala del disegno si collega agli appartamenti con `"section"`: la stessa scritta del campo sezione
+  degli appartamenti. Nella pagina dei consumi, un clic su una scala mostra solo i suoi appartamenti;
+  «Piano −1» mostra l’autorimessa.
+- Ogni scala può avere `"roof": "hip"` (tetto a padiglione) o piano. Il padiglione sta su una pianta
+  rettangolare di 4 punti, oppure su `"roofBase"` (4 punti) quando la pianta ha piccoli gradini, che restano piani.
+- Le sagome più affidabili vengono dalla mappa (OpenStreetMap); la pianta dell’interrato serve per corselli e locali.
+- L’autorimessa può elencare i locali del piano −1 in `"rooms"` (`"kind"`: box, cantina o tecnico), disegnati
+  sotto le corsie con il loro nome.
+- Senza la migrazione 024 il web funziona come prima e l’editor spiega che serve applicarla.
+- Le foto e i render reali del complesso non vanno nel repository: il modello contiene solo geometria.

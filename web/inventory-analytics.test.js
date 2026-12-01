@@ -16,5 +16,5 @@ test('places are listed by path without needing a building; linked buildings are
   const places = [{ id: 'a', parent_id: null, name: 'Casa' }, { id: 'b', parent_id: 'a', name: 'Cantina' }, { id: 'c', parent_id: null, name: 'Box' },
     { id: 'x', parent_id: 'y', name: 'Ciclo' }, { id: 'y', parent_id: 'x', name: 'Rotto' }];
   assert.deepEqual(placeOptions(places).map(o => o.label), ['Box', 'Casa', 'Casa › Cantina', 'Ciclo › Rotto', 'Rotto › Ciclo']);
-  assert.equal(placeOptions(places, [{ name: 'Via Roma 1', place_id: 'a' }]).find(o => o.id === 'a').label, 'Casa (edificio Via Roma 1)');
+  assert.equal(placeOptions(places, [{ name: 'Via Roma 1', place_id: 'a' }]).find(o => o.id === 'a').label, 'Casa (condominio Via Roma 1)');
 });

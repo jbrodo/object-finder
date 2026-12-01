@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { reviewRow, canReview, periodGroups, validPeriod, unitGroups, unitChanges, NEW_UNIT } from './review-domain.js';
+import { draftCount, reviewRow, canReview, periodGroups, validPeriod, unitGroups, unitChanges, NEW_UNIT } from './review-domain.js';
+import { confirmError, publishSummary, reviewProgress } from './review-domain.js';
 
 test('review validation preserves decimals and rejects invalid periods', () => {
   const row = { unit_id: 'x', kind: 'cold', period_start: '2024-01-01', period_end: '2024-12-31', amount: '12,345' };
@@ -55,4 +56,25 @@ test('unit labels are matched to existing units, new units or left to the review
   const changes = unitChanges(groups, selection);
   assert.deepEqual(changes.map(change => [change.label, change.choice, change.rows.length, change.replaced]),
     [[' a1 ', 'u1', 2, 0], ['C3', NEW_UNIT, 1, 0], ['D4', 'u2', 1, 1]]);
+});
+
+test('the confirmation states what is published and what still blocks it', () => {
+  const rows = [
+    { id: 'a', unit_id: 'u1', kind: 'cold', period_start: '2025-10-01', period_end: '2026-04-30', amount: '12.5' },
+    { id: 'b', unit_id: 'u1', kind: 'hot', period_start: '2025-10-01', period_end: '2026-04-30', amount: '8.2' },
+    { id: 'c', unit_id: 'u2', kind: 'cold', period_start: '2024-10-01', period_end: '2025-04-30', amount: '3' },
+  ];
+  assert.equal(publishSummary(rows), '3 righe per 2 appartamenti · 01/10/2024 – 30/04/2026 · totale 23,7 m³ (fredda 15,5 · calda 8,2)');
+  const pending = reviewProgress([...rows, { id: 'd', unit_id: null, period_start: null, period_end: null }], { checked: new Set(['a']), dirty: new Set(['b']) });
+  assert.deepEqual(pending, { text: '1 di 4 righe controllate · 1 da salvare · 1 senza appartamento · 1 senza date valide', next: 'b', complete: false });
+  assert.equal(reviewProgress(rows, { checked: new Set(['a', 'b', 'c']), dirty: new Set() }).complete, true);
+  assert.match(confirmError({ code: '40001' }), /Ricarica la bozza/);
+  assert.match(confirmError({ code: '23505' }), /righe doppie/);
+  assert.match(confirmError(new Error('offline')), /connessione/);
+});
+
+test('the draft count separates the person\'s own drafts from other people\'s', () => {
+  assert.equal(draftCount([{ created_by: 'me' }], 'me'), '1 tua bozza');
+  assert.equal(draftCount([{ created_by: 'me' }, { created_by: 'me' }, { created_by: 'x' }], 'me'), '2 tue bozze, 1 di altri');
+  assert.equal(draftCount([{ created_by: 'x' }, { created_by: 'y' }], 'me'), '2 di altri');
 });

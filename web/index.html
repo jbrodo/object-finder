@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Object Finder · Consumi</title>
+  <title>Object Finder</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -28,34 +28,55 @@
     </section>
     <section id="dashboard" hidden aria-labelledby="dashboard-title">
       <div id="dashboard-main">
-      <div class="page-heading"><div><h1 id="dashboard-title">Consumi d’acqua</h1><p id="dashboard-subtitle">Consulta i dati registrati per periodo e appartamento.</p></div><div><button id="open-buildings" class="button outlined" type="button" hidden>Edifici</button> <button id="open-inventory" class="button outlined" type="button" hidden>Analisi inventario</button> <button id="open-permissions" class="button outlined" type="button" hidden>Membri e permessi</button></div></div>
+      <div class="page-heading"><div><h1 id="dashboard-title">Oggetti</h1><p id="dashboard-subtitle">Dove si trovano le cose del progetto, in elenco o sulla mappa.</p></div><label id="project-switch" class="project-switch">Progetto<select id="project"></select></label></div>
+      <div class="section-bar">
+      <nav id="sections" class="section-tabs" aria-label="Sezioni del progetto">
+        <button id="tab-objects" class="section-tab" type="button" data-section="objects">Oggetti</button>
+        <button id="tab-water" class="section-tab" type="button" data-section="water" hidden><span class="tab-long">Consumi d’acqua</span><span class="tab-short">Consumi</span></button>
+        <button id="tab-inventory" class="section-tab" type="button" data-section="inventory" hidden><span class="tab-long">Analisi inventario</span><span class="tab-short">Analisi</span></button>
+      </nav>
+      <div class="section-actions">
+        <button id="open-review" class="button primary" type="button" hidden>Importa e rivedi</button>
+        <details id="project-settings" class="project-settings" hidden><summary class="button outlined">Impostazioni progetto</summary>
+          <div class="settings-menu"><button id="open-buildings" class="settings-item" type="button" hidden>Condomini<small>Indirizzo, mappa e disegno delle scale</small></button><button id="open-permissions" class="settings-item" type="button" hidden>Membri e permessi<small>Chi partecipa e cosa può fare</small></button></div>
+        </details>
+      </div>
+      </div>
       <div class="filters" aria-label="Filtri">
-        <label>Progetto<select id="project"></select></label>
         <div id="water-filters" class="water-filters">
-        <label>Edificio<select id="building"></select></label>
-        <label>Tipo di acqua<select id="kind" disabled><option value="all">Tutti</option><option value="cold">Acqua fredda</option><option value="hot">Acqua calda</option></select></label>
-        <label>Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
-        <label>Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
+        <label id="building-field">Condominio<select id="building"></select></label>
+        <button id="more-filters" class="button text more-filters" type="button" aria-expanded="false" aria-controls="water-filters">Altri filtri</button>
+        <label class="secondary-filter unit-filter">Appartamento<select id="unit" disabled><option value="all">Tutti</option></select></label>
         </div>
         <div id="inventory-filters" class="water-filters" hidden></div>
+        <div id="objects-filters" class="water-filters" hidden></div>
       </div>
       <div id="water-view">
-      <div class="section-heading"><div><h2>Consumi registrati</h2><p>Consumo nell’intervallo indicato, in metri cubi. Le date provengono dai dati registrati.</p></div><span id="count" class="count"></span></div>
+      <div id="water-overview" class="water-overview">
+      <section id="season-summary" class="season-summary" hidden aria-labelledby="season-title"></section>
+      <section id="site-view" class="site-view" hidden aria-label="Disegno del condominio: scegli una scala"></section>
+      </div>
+      <div class="section-heading"><div><h2>Consumi registrati</h2><p id="table-scope" role="status" aria-live="polite">Tutti i periodi, in metri cubi.</p></div><span id="count" class="count"></span></div>
+      <div class="table-tools" role="group" aria-labelledby="table-tools-title">
+        <p id="table-tools-title" class="table-tools-title">Filtra la tabella</p>
+        <label>Acqua<select id="kind" disabled><option value="all">Fredda e calda</option><option value="cold">Fredda (AFS)</option><option value="hot">Calda (ACS)</option></select></label>
+        <label>Periodo<select id="period" disabled><option value="all">Tutti</option></select></label>
+        <p id="selection" class="selection-clear" hidden></p>
+      </div>
       <div id="water-chart" class="water-chart" hidden></div>
       <p id="scroll-hint" class="scroll-hint" hidden>Per vedere tutte le colonne, scorri la tabella orizzontalmente.</p>
       </div>
       <div id="inventory-home" class="inventory-home" hidden></div>
+      <div id="objects-home" class="objects-home" hidden></div>
       <div id="results" aria-live="polite"></div>
-      <div class="review-entry"><button id="open-review" class="button outlined" type="button" hidden>Importa e rivedi</button></div>
       </div>
       <section id="review-panel" hidden aria-label="Revisione importazioni"></section>
       <section id="permissions-panel" hidden aria-label="Membri e permessi"></section>
-      <section id="inventory-panel" hidden aria-label="Analisi inventario"></section>
-      <section id="buildings-panel" hidden aria-label="Gestione edifici"></section>
+      <section id="buildings-panel" hidden aria-label="Gestione condomini"></section>
     </section>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
-  <footer><span>Object Finder</span><span>Oggetti e luoghi, più facili da ritrovare.</span></footer>
+  <footer><span>Object Finder</span><span>Oggetti, luoghi e consumi dei tuoi progetti.</span></footer>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
