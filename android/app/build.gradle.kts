@@ -268,7 +268,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     // Fotocamera in-app (anteprima, scatti in serie, flash).
-    implementation("androidx.camera:camera-camera2:1.6.2")
+    implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.6.2")
     implementation("androidx.camera:camera-compose:1.6.2")
 
