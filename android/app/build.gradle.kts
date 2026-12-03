@@ -270,7 +270,7 @@ dependencies {
     // Fotocamera in-app (anteprima, scatti in serie, flash).
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-lifecycle:1.6.2")
-    implementation("androidx.camera:camera-compose:1.6.2")
+    implementation("androidx.camera:camera-compose:1.7.0")
 
     // Riconoscimento visivo on-device (impronte delle foto, confronto per somiglianza).
     implementation("com.google.mediapipe:tasks-vision:1.2.2")
