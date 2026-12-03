@@ -297,7 +297,7 @@ dependencies {
     // Screenshot delle preview: ./gradlew :app:recordRoborazziDebug (PNG in app/src/test/screenshots),
     // poi verifyRoborazziDebug per bloccare le regressioni.
     testImplementation("org.robolectric:robolectric:4.18.1")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.79.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.80.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.79.0")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
