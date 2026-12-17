@@ -275,7 +275,7 @@ dependencies {
     // Riconoscimento visivo on-device (impronte delle foto, confronto per somiglianza).
     implementation("com.google.mediapipe:tasks-vision:1.2.2")
     // Riconoscimento delle piante offline (modello ONNX scaricato su richiesta).
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
 
     // Etichette QR: generazione (ZXing core), scansione (Google code scanner, senza permesso
