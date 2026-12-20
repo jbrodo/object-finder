@@ -285,7 +285,7 @@ dependencies {
     implementation("androidx.print:print:1.1.0")
 
     // Google Maps Compose provider
-    implementation("com.google.maps.android:maps-compose:9.0.1")
+    implementation("com.google.maps.android:maps-compose:10.0.0")
     implementation("com.google.android.gms:play-services-maps:20.1.0")
 
     // OpenStreetMap MVP provider (OSMDroid); production tile policy must be configured.
