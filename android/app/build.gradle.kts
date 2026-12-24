@@ -280,7 +280,7 @@ dependencies {
 
     // Etichette QR: generazione (ZXing core), scansione (Google code scanner, senza permesso
     // fotocamera: l'interfaccia è fornita da Play services), stampa.
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.print:print:1.1.0")
 
